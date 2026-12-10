@@ -75,6 +75,7 @@ textarea{min-height:130px;resize:vertical}
 .metric{background:var(--panel);border:1px solid var(--line);padding:8px;text-align:center}
 .metric .name{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px}
 .metric .value{display:block;font-family:'VT323',monospace;font-size:22px;font-weight:700}
+.metric .why{font-size:10px;color:var(--muted);margin-top:2px;font-family:'Space Mono',monospace}
 .total{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-family:'VT323',monospace;font-size:18px;color:var(--accent)}
 .total .lbl{color:var(--muted);font-size:11px;font-family:'Space Mono',monospace}
 
@@ -230,7 +231,17 @@ function localScore(text, pid){
   const rel = bucket(0), acc = bucket(1), conc = bucket(2), fmt = bucket(3);
   const w = {relevance:0.3, accuracy:0.4, conciseness:0.2, format_compliance:0.1};
   const total = Math.round((rel*w.relevance + acc*w.accuracy + conc*w.conciseness + fmt*w.format_compliance)*100)/100;
-  return {criteria:{relevance:rel,accuracy:acc,conciseness:conc,format_compliance:fmt},total:total,max_total:20};
+  return {
+    criteria:{relevance:rel,accuracy:acc,conciseness:conc,format_compliance:fmt},
+    total:total,
+    max_total:20,
+    breakdown:{
+      relevance:'mock heuristic',
+      accuracy:'mock heuristic',
+      conciseness:'mock heuristic',
+      format_compliance:'mock heuristic'
+    }
+  };
 }
 function localRun(text, pid){
   if(!text || !text.trim()){
@@ -271,11 +282,12 @@ function renderResult(side, run){
   if(run.score){
     rub.hidden = false; tot.hidden = false;
     const c = run.score.criteria;
+    const b = run.score.breakdown || {};
     rub.innerHTML = `
-      <div class="metric"><span class="name">relevance</span><span class="value">${c.relevance}</span></div>
-      <div class="metric"><span class="name">accuracy</span><span class="value">${c.accuracy}</span></div>
-      <div class="metric"><span class="name">conciseness</span><span class="value">${c.conciseness}</span></div>
-      <div class="metric"><span class="name">format</span><span class="value">${c.format_compliance}</span></div>
+      <div class="metric"><span class="name">relevance</span><span class="value">${c.relevance}</span><span class="why">${b.relevance||''}</span></div>
+      <div class="metric"><span class="name">accuracy</span><span class="value">${c.accuracy}</span><span class="why">${b.accuracy||''}</span></div>
+      <div class="metric"><span class="name">conciseness</span><span class="value">${c.conciseness}</span><span class="why">${b.conciseness||''}</span></div>
+      <div class="metric"><span class="name">format</span><span class="value">${c.format_compliance}</span><span class="why">${b.format_compliance||''}</span></div>
     `;
     val.textContent = run.score.total;
     val.className = run.score.total>=10 ? '' : 'bad';
@@ -299,19 +311,29 @@ function showWinner(totalA, totalB, scoreA, scoreB){
   else if(totalB > totalA){ who.textContent = 'B WINS'; }
   else { who.textContent = 'TIE'; }
   const ca = scoreA.criteria, cb = scoreB.criteria;
+  const ba = scoreA.breakdown || {}, bb = scoreB.breakdown || {};
   const diffs = [];
   ['relevance','accuracy','conciseness','format_compliance'].forEach(k=>{
     if(cb[k] > ca[k]) diffs.push(k + ' (B '+cb[k]+' vs A '+ca[k]+')');
     else if(ca[k] > cb[k]) diffs.push(k + ' (A '+ca[k]+' vs B '+cb[k]+')');
   });
   if(totalA === totalB){
-    why.textContent = 'Identical weighted total (' + totalA + '/20). Criterion split: ' + (diffs.length?diffs.join('; '):'none') + '.';
+    why.textContent = 'Tie (' + totalA + '/20 each). Criterion split: ' + (diffs.length?diffs.join('; '):'identical across all criteria') + '.';
   } else {
     const winner = totalB > totalA ? 'B' : 'A';
     const wc = winner==='B'?cb:ca, lc = winner==='B'?ca:cb;
+    const wb = winner==='B'?bb:ba, lb = winner==='B'?ba:bb;
     const wonOn = [];
-    ['relevance','accuracy','conciseness','format_compliance'].forEach(k=>{ if(wc[k] > lc[k]) wonOn.push(k); });
-    why.textContent = winner + ' won (' + Math.max(totalA,totalB) + ' vs ' + Math.min(totalA,totalB) + '/20). Stronger on: ' + (wonOn.length?wonOn.join(', '):'all criteria equal') + '.';
+    const whyBits = [];
+    ['relevance','accuracy','conciseness','format_compliance'].forEach(k=>{
+      if(wc[k] > lc[k]){
+        wonOn.push(k);
+        whyBits.push(k + ' (' + wc[k] + ' vs ' + lc[k] + '): ' + (wb[k]||''));
+      }
+    });
+    why.textContent = winner + ' won (' + Math.max(totalA,totalB) + ' vs ' + Math.min(totalA,totalB) + '/20). ' +
+      (wonOn.length ? 'Stronger on: ' + wonOn.join(', ') + '. ' + whyBits.join(' ') :
+      'All criteria scored identically.');
   }
 }
 

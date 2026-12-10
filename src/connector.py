@@ -1,7 +1,6 @@
 """Mock LLM connector: bounded retries, simulated latency, fault injection."""
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass
 

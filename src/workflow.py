@@ -133,8 +133,11 @@ class PromptEvalWorkflow:
                 raw=None,
             )
 
-        # Score (deterministic; same output -> same score)
-        score = scorer_score(conn_output, prompt_id, str(event.input_text), rubric)
+        # Score (content-based rubric; LLM-as-judge accuracy when API key given)
+        score = scorer_score(
+            conn_output, prompt_id, str(event.input_text), rubric,
+            api_key=api_key if use_real_ai else None,
+        )
 
         # Log (API key never written to logs)
         run_id = self.logger.write({
