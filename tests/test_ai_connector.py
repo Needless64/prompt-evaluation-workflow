@@ -15,7 +15,7 @@ def _mock_urlopen(payload, status=200):
 
 
 def test_flash_model_default():
-    assert DEFAULT_MODEL == "gemini-1.5-flash"
+    assert DEFAULT_MODEL == "gemini-2.5-flash"
 
 
 def test_missing_api_key():

@@ -45,7 +45,7 @@ class WebhookHandler(BaseHTTPRequestHandler):
 
         api_key = sample.pop("api_key", None)
         use_real_ai = bool(sample.pop("use_real_ai", False)) and bool(api_key)
-        model_name = sample.pop("model", None) or "gemini-1.5-flash"
+        model_name = sample.pop("model", None) or "gemini-2.5-flash"
 
         event_id = sample.get("id")
         if not event_id:
