@@ -7,7 +7,7 @@ import urllib.request
 from dataclasses import dataclass
 
 
-DEFAULT_MODEL = "gemini-1.5-flash"
+DEFAULT_MODEL = "gemini-2.5-flash"
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
