@@ -1,0 +1,34 @@
+{
+  "events": [
+    {
+      "id": "evt-valid",
+      "kind": "valid",
+      "input_text": "Explain how a bounded retry works in an HTTP client.",
+      "prompt_id": "prompt-a"
+    },
+    {
+      "id": "evt-valid-b",
+      "kind": "valid",
+      "input_text": "Explain how a bounded retry works in an HTTP client.",
+      "prompt_id": "prompt-b"
+    },
+    {
+      "id": "evt-invalid",
+      "kind": "invalid",
+      "input_text": null,
+      "prompt_id": "prompt-a"
+    },
+    {
+      "id": "evt-failure",
+      "kind": "failure",
+      "input_text": "trigger simulated connector failure",
+      "prompt_id": "prompt-a"
+    },
+    {
+      "id": "evt-repeat",
+      "kind": "repeat",
+      "input_text": "Explain how a bounded retry works in an HTTP client.",
+      "prompt_id": "prompt-a"
+    }
+  ]
+}

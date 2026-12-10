@@ -1,0 +1,25 @@
+version: v1
+max_total: 20
+criteria:
+  relevance:
+    weight: 0.30
+    max: 5
+  accuracy:
+    weight: 0.40
+    max: 5
+  conciseness:
+    weight: 0.20
+    max: 5
+  format_compliance:
+    weight: 0.10
+    max: 5
+
+prompts:
+  A:
+    id: prompt-a
+    name: Baseline
+    template: "You are a helpful assistant. Answer the user query concisely.\n\nQuery: {input_text}"
+  B:
+    id: prompt-b
+    name: Candidate
+    template: "You are a precise domain expert. Provide a structured, accurate answer with brief reasoning.\n\nQuery: {input_text}"

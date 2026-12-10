@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Eval — AUTO-052</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#090a0b;
+  --panel:#111315;
+  --line:#2a2e33;
+  --ink:#e7edf1;
+  --muted:#8a939d;
+  --accent:#ffb703;
+  --accent-dim:#c58a02;
+  --ok:#39ff14;
+  --bad:#ff4d4d;
+  --radius:0;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#090a0b;--panel:#111315;--line:#2a2e33;--ink:#e7edf1;--muted:#8a939d;}
+}
+[data-theme="light"]{--bg:#f4f5f7;--panel:#ffffff;--line:#c9cfd6;--ink:#111315;--muted:#5b6470;}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font-family:'Space Mono',monospace;font-size:14px;line-height:1.5;overflow-x:hidden}
+body{-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:'VT323',monospace;margin:0;letter-spacing:-0.02em;font-weight:400}
+h1{font-size:34px}
+h2{font-size:22px;margin:0 0 10px 0}
+p{margin:0 0 10px 0}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;letter-spacing:0.04em;text-transform:uppercase}
+input,select,textarea{
+  width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);
+  font-family:'Space Mono',monospace;font-size:14px;padding:10px 12px;border-radius:var(--radius);outline:none
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+button{
+  background:var(--accent);color:#090a0b;border:1px solid var(--accent);font-family:'VT323',monospace;
+  font-size:16px;padding:12px 20px;border-radius:var(--radius);cursor:pointer;text-transform:uppercase;letter-spacing:0.05em
+}
+button:hover:not(:disabled){background:var(--accent-dim)}
+button:disabled{opacity:0.5;cursor:not-allowed;filter:grayscale(0.6)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+
+.wrap{max-width:1100px;margin:0 auto;padding:24px}
+.header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.status-wrap{display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#333;border:1px solid var(--line)}
+.dot.online{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.dot.offline{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.status-text{font-size:12px;color:var(--muted)}
+.subtitle{font-size:13px;color:var(--muted)}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:768px){.fields{grid-template-columns:1fr}}
+.field{margin-bottom:16px}
+.field:last-child{margin-bottom:0}
+textarea{min-height:130px;resize:vertical}
+.actions{display:flex;gap:10px;margin-top:8px}
+.actions button{flex:1}
+
+.compare{display:grid;grid-template-columns:1fr 1fr 320px;gap:20px;margin-top:20px}
+@media (max-width: 1000px){.compare{grid-template-columns:1fr}}
+.result{background:var(--bg);border:1px solid var(--line);padding:14px}
+.result h3{font-size:16px;margin-bottom:10px;color:var(--accent)}
+.output{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;color:var(--ink);margin-top:6px}
+.raw-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin:6px 0 2px 0}
+.output-container{border:1px solid var(--line);background:var(--bg);padding:10px;margin-top:6px;min-height:60px}
+@media (max-width:640px){.rubric{grid-template-columns:1fr 1fr}}
+.metric{background:var(--panel);border:1px solid var(--line);padding:8px;text-align:center}
+.metric .name{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px}
+.metric .value{display:block;font-family:'VT323',monospace;font-size:22px;font-weight:700}
+.total{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-family:'VT323',monospace;font-size:18px;color:var(--accent)}
+.total .lbl{color:var(--muted);font-size:11px;font-family:'Space Mono',monospace}
+
+.winner{background:var(--panel);border:1px solid var(--accent);padding:16px;margin-top:20px}
+.winner h3{color:var(--accent);margin-bottom:8px}
+.winner .who{font-family:'VT323',monospace;font-size:28px;color:var(--ok)}
+.winner .why{font-size:14px;color:var(--ink);margin-top:8px;line-height:1.6}
+.winner .why b{color:var(--accent)}
+
+.log{margin-top:24px}
+.log h3{margin-bottom:10px}
+.entries{max-height:260px;overflow:auto;border:1px solid var(--line);background:#060708;padding:10px;display:flex;flex-direction:column;gap:8px}
+.entry{font-size:12px;border-bottom:1px solid #1a1e22;padding-bottom:6px;display:flex;flex-direction:column;gap:2px}
+.entry .meta{color:var(--muted);font-family:'VT323',monospace;font-size:11px}
+.entry .ok{color:var(--ok)}.entry .bad{color:var(--bad)}.entry .invalid{color:var(--accent)}
+
+.empty{color:var(--muted);font-style:italic;text-align:center;padding:20px}
+.hidden{display:none}
+.raw-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin:6px 0 2px 0}
+.output-container{border:1px solid var(--line);background:var(--bg);padding:10px;margin-top:6px;min-height:60px}
+.rubric{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>PROMPT EVAL<span class="hl-accent" style="font-weight:400;font-size:18px;margin-left:6px">AUTO-052</span></h1>
+      <p class="subtitle">Run two prompts side by side, score both with a rubric, pick a winner.</p>
+    </div>
+    <div class="status-wrap">
+      <div class="dot offline" id="dot"></div>
+      <span class="status-text" id="status">webhook unreachable &mdash; local mode</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="field">
+      <label for="modelName">Gemini model</label>
+      <input type="text" id="modelName" value="gemini-2.5-flash" placeholder="e.g. gemini-2.5-flash">
+    </div>
+    <div class="field">
+      <label for="apiKey">Gemini API key (session only, never stored)</label>
+      <input type="password" id="apiKey" placeholder="sk-&hellip; (leave blank = mock mode)">
+    </div>
+    <div class="field" style="display:flex;align-items:center;gap:10px">
+      <input type="checkbox" id="useRealAI">
+      <label for="useRealAI" style="margin:0">Use real AI (Gemini Flash) &mdash; sends to Google API</label>
+    </div>
+  </div>
+
+  <div class="fields">
+    <div class="panel">
+      <h3>Prompt A &mdash; Baseline</h3>
+      <div class="field">
+        <label for="inputA">Input for A</label>
+        <textarea id="inputA" placeholder="Enter sample input for Prompt A&hellip;"></textarea>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Prompt B &mdash; Candidate</h3>
+      <div class="field">
+        <label for="inputB">Input for B</label>
+        <textarea id="inputB" placeholder="Enter sample input for Prompt B&hellip;"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" id="btnRun" class="focus-visible" disabled>EVALUATE BOTH</button>
+    <button type="button" id="btnClear" class="focus-visible" style="background:transparent;color:var(--ink);border-color:var(--line)">CLEAR</button>
+  </div>
+
+  <div class="compare">
+    <div class="result">
+      <h3 id="hA">Prompt A &mdash; awaiting</h3>
+      <div class="hl-muted" id="metaA">status &mdash; model &mdash; run id</div>
+      <div class="raw-label" id="rawLabelA" hidden>Raw model output</div>
+      <div class="output-container" id="outAContainer" hidden>
+        <div id="outA" class="output">—</div>
+      </div>
+      <div class="rubric" id="rubA" hidden></div>
+      <div class="total" id="totA" hidden><span class="lbl">weighted total / 20</span> <span id="valA"></span></div>
+    </div>
+    <div class="result">
+      <h3 id="hB">Prompt B &mdash; awaiting</h3>
+      <div class="hl-muted" id="metaB">status &mdash; model &mdash; run id</div>
+      <div class="raw-label" id="rawLabelB" hidden>Raw model output</div>
+      <div class="output-container" id="outBContainer" hidden>
+        <div id="outB" class="output">—</div>
+      </div>
+      <div class="rubric" id="rubB" hidden></div>
+      <div class="total" id="totB" hidden><span class="lbl">weighted total / 20</span> <span id="valB"></span></div>
+    </div>
+    <div class="winner hidden" id="winner">
+      <h3>Winner</h3>
+      <div class="who" id="who">—</div>
+      <div class="why" id="why"></div>
+    </div>
+  </div>
+
+  <section class="panel log">
+    <h3>Run log</h3>
+    <div class="entries" id="entries"></div>
+  </section>
+</div>
+
+<script>
+const WEBHOOK_URL = 'http://127.0.0.1:8765/webhook';
+const dot = document.getElementById('dot');
+const status = document.getElementById('status');
+const btnRun = document.getElementById('btnRun');
+const btnClear = document.getElementById('btnClear');
+const inputA = document.getElementById('inputA');
+const inputB = document.getElementById('inputB');
+const apiKey = document.getElementById('apiKey');
+const modelName = document.getElementById('modelName');
+const useRealAI = document.getElementById('useRealAI');
+const entries = document.getElementById('entries');
+
+let webhookOnline = false;
+
+// ---- webhook health check ----
+async function probeWebhook(){
+  try{
+    const res = await fetch(WEBHOOK_URL, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'__probe__',kind:'valid',input_text:'probe',prompt_id:'prompt-a'}),signal:AbortSignal.timeout(700)});
+    webhookOnline = res.ok;
+  }catch(e){
+    webhookOnline = false;
+  }
+  dot.className = 'dot ' + (webhookOnline ? 'online' : 'offline');
+  status.textContent = webhookOnline ? 'webhook online &mdash; POST /webhook' : 'webhook unreachable &mdash; local mode';
+}
+probeWebhook();
+setInterval(probeWebhook, 5000);
+
+// enable evaluate only when both fields filled
+function checkEnabled(){
+  btnRun.disabled = !(inputA.value.trim() && inputB.value.trim());
+}
+[inputA, inputB].forEach(el=>el.addEventListener('input', checkEnabled));
+
+// ---- deterministic local scorer (mirrors src/scorer.py) ----
+function hashCode(s){
+  let h=0;
+  for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0;}
+  return h;
+}
+function localScore(text, pid){
+  const seed = pid + ':' + text + ':' + text;
+  const h = Math.abs(hashCode(seed));
+  const bucket = (n) => (Math.floor(h / Math.pow(16,n)) % 16) % 6;
+  const rel = bucket(0), acc = bucket(1), conc = bucket(2), fmt = bucket(3);
+  const w = {relevance:0.3, accuracy:0.4, conciseness:0.2, format_compliance:0.1};
+  const total = Math.round((rel*w.relevance + acc*w.accuracy + conc*w.conciseness + fmt*w.format_compliance)*100)/100;
+  return {criteria:{relevance:rel,accuracy:acc,conciseness:conc,format_compliance:fmt},total:total,max_total:20};
+}
+function localRun(text, pid){
+  if(!text || !text.trim()){
+    return {status:'invalid',error_code:'EMPTY_INPUT',score:null,attempts:0,latency_ms:0,raw:'[mock] empty input'};
+  }
+  const score = localScore(text, pid);
+  const raw = '[mock-llm] response to: ' + text.slice(0,60) + (text.length>60?'...':'') + '\nprompt_used: '+pid+'\nstatus: ok\n';
+  return {status:'ok',score:score,attempts:1,latency_ms:50,raw:raw};
+}
+
+// ---- render helpers ----
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;" }[c]));}
+function addLogEntry(label, run){
+  const div = document.createElement('div');
+  div.className = 'entry';
+  const cls = run.status === 'ok' ? 'ok' : run.status === 'invalid' ? 'invalid' : 'bad';
+  div.innerHTML = `<div class="meta">${label} &middot; ${run.prompt_id} &middot; ${run.model||'mock'} &middot; <span class="${cls}">${run.status}</span> &middot; ${run.latency_ms}ms</div><div>${run.error_code || (run.score ? 'total ' + run.score.total + '/20' : '&mdash;')}</div>`;
+  entries.prepend(div);
+}
+function renderResult(side, run){
+  const h = document.getElementById('h'+side);
+  const meta = document.getElementById('meta'+side);
+  const out = document.getElementById('out'+side);
+  const outContainer = document.getElementById('out'+side+'Container');
+  const rawLabel = document.getElementById('rawLabel'+side);
+  const rub = document.getElementById('rub'+side);
+  const tot = document.getElementById('tot'+side);
+  const val = document.getElementById('val'+side);
+  h.textContent = side.toUpperCase() + ' &mdash; ' + (run.status==='ok'?'complete':run.status);
+  meta.textContent = run.status + ' &middot; ' + (run.model||'mock') + ' &middot; ' + (run.run_id||'local-'+Date.now());
+  outContainer.hidden = false;
+  rawLabel.hidden = false;
+  if(run.status === 'ok'){
+    out.textContent = run.raw || '[no output produced]';
+  } else {
+    out.textContent = (run.error_code || 'error') + '\n' + (run.raw || 'no output produced');
+  }
+  if(run.score){
+    rub.hidden = false; tot.hidden = false;
+    const c = run.score.criteria;
+    rub.innerHTML = `
+      <div class="metric"><span class="name">relevance</span><span class="value">${c.relevance}</span></div>
+      <div class="metric"><span class="name">accuracy</span><span class="value">${c.accuracy}</span></div>
+      <div class="metric"><span class="name">conciseness</span><span class="value">${c.conciseness}</span></div>
+      <div class="metric"><span class="name">format</span><span class="value">${c.format_compliance}</span></div>
+    `;
+    val.textContent = run.score.total;
+    val.className = run.score.total>=10 ? '' : 'bad';
+  } else {
+    rub.hidden = true; tot.hidden = true;
+  }
+  addLogEntry(side, run);
+  return run.score ? run.score.total : null;
+}
+
+// ---- winner ----
+function showWinner(totalA, totalB, scoreA, scoreB){
+  const w = document.getElementById('winner');
+  const who = document.getElementById('who');
+  const why = document.getElementById('why');
+  w.hidden = false;
+  if(totalA === null && totalB === null){ who.textContent = 'NO RESULT'; why.textContent = 'Both runs failed or invalid.'; return; }
+  if(totalA === null){ who.textContent = 'B WINS (A invalid)'; why.textContent = 'Prompt A returned no score; Prompt B produced a valid result.'; return; }
+  if(totalB === null){ who.textContent = 'A WINS (B invalid)'; why.textContent = 'Prompt B returned no score; Prompt A produced a valid result.'; return; }
+  if(totalA > totalB){ who.textContent = 'A WINS'; }
+  else if(totalB > totalA){ who.textContent = 'B WINS'; }
+  else { who.textContent = 'TIE'; }
+  const ca = scoreA.criteria, cb = scoreB.criteria;
+  const diffs = [];
+  ['relevance','accuracy','conciseness','format_compliance'].forEach(k=>{
+    if(cb[k] > ca[k]) diffs.push(k + ' (B '+cb[k]+' vs A '+ca[k]+')');
+    else if(ca[k] > cb[k]) diffs.push(k + ' (A '+ca[k]+' vs B '+cb[k]+')');
+  });
+  if(totalA === totalB){
+    why.textContent = 'Identical weighted total (' + totalA + '/20). Criterion split: ' + (diffs.length?diffs.join('; '):'none') + '.';
+  } else {
+    const winner = totalB > totalA ? 'B' : 'A';
+    const wc = winner==='B'?cb:ca, lc = winner==='B'?ca:cb;
+    const wonOn = [];
+    ['relevance','accuracy','conciseness','format_compliance'].forEach(k=>{ if(wc[k] > lc[k]) wonOn.push(k); });
+    why.textContent = winner + ' won (' + Math.max(totalA,totalB) + ' vs ' + Math.min(totalA,totalB) + '/20). Stronger on: ' + (wonOn.length?wonOn.join(', '):'all criteria equal') + '.';
+  }
+}
+
+// ---- submit ----
+async function runEval(){
+  const a = inputA.value.trim();
+  const b = inputB.value.trim();
+  const realAI = useRealAI.checked && apiKey.value.trim();
+  btnRun.disabled = true;
+  btnRun.textContent = 'RUNNING&hellip;';
+  document.getElementById('winner').hidden = true;
+  // clear previous outputs so stale data never lingers
+  ['A','B'].forEach(side=>{
+    const outContainer=document.getElementById('out'+side+'Container');
+    const rawLabel=document.getElementById('rawLabel'+side);
+    const out=document.getElementById('out'+side);
+    const rub=document.getElementById('rub'+side);
+    const tot=document.getElementById('tot'+side);
+    outContainer.hidden=true; rawLabel.hidden=true; rub.hidden=true; tot.hidden=true;
+    out.textContent='—';
+    document.getElementById('h'+side).textContent=side.toUpperCase()+' &mdash; evaluating...';
+    document.getElementById('meta'+side).textContent='&mdash;';
+  });
+
+  const callOne = async (label, text, pid) => {
+    const payload = {id:'evt-ui-'+Date.now()+'-'+label,kind:'valid',input_text:text,prompt_id:pid,model:modelName.value.trim()};
+    if(realAI){ payload.api_key = apiKey.value.trim(); payload.use_real_ai = true; }
+    if(webhookOnline){
+      try{
+        const res = await fetch(WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const json = await res.json();
+        return {run_id:json.run_id,status:json.status,prompt_id:json.prompt_id,model:json.model,score:json.score,attempts:json.attempts,latency_ms:json.latency_ms,error_code:json.error_code,raw:json.raw};
+      }catch(e){
+        // fall through to local
+      }
+    }
+    const lr = localRun(text, pid);
+    lr.model = 'mock';
+    lr.run_id = 'local-'+label+'-'+Date.now();
+    return lr;
+  };
+
+  const [ra, rb] = await Promise.all([callOne('A',a,'prompt-a'), callOne('B',b,'prompt-b')]);
+  const ta = renderResult('A', ra);
+  const tb = renderResult('B', rb);
+  showWinner(ta, tb, ra.score, rb.score);
+  btnRun.disabled = !(a && b);
+  btnRun.textContent = 'EVALUATE BOTH';
+}
+
+btnRun.addEventListener('click', runEval);
+btnClear.addEventListener('click', ()=>{
+  inputA.value=''; inputB.value='';
+  document.getElementById('outAContainer').hidden=true; document.getElementById('outBContainer').hidden=true;
+  document.getElementById('rawLabelA').hidden=true; document.getElementById('rawLabelB').hidden=true;
+  document.getElementById('rubA').hidden=true; document.getElementById('rubB').hidden=true;
+  document.getElementById('totA').hidden=true; document.getElementById('totB').hidden=true;
+  document.getElementById('winner').hidden=true;
+  checkEnabled();
+});
+inputA.addEventListener('keydown',(e)=>{if(e.ctrlKey&&e.key==='Enter')runEval();});
+inputB.addEventListener('keydown',(e)=>{if(e.ctrlKey&&e.key==='Enter')runEval();});
+checkEnabled();
+</script>
+</body>
+</html>
