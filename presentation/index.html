@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Evaluation Workflow — AUTO-052 Walkthrough</title>
+<meta name="description" content="Interactive walkthrough of the AUTO-052 prompt evaluation workflow: one request, two prompts, one rubric, one winner.">
+
+<!-- Fonts: editorial serif + neutral grotesk + instrument mono (all Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+/* ============================================================
+   THEME — change these variables to restyle the whole deck
+   ============================================================ */
+:root{
+  --bg:#0b0c0a;
+  --bg-soft:#12140f;
+  --bg-card:#161813;
+  --ink:#f4f1e8;
+  --muted:#8f9285;
+  --line:rgba(244,241,232,.13);
+  --line-soft:rgba(244,241,232,.07);
+  --ember:#e2603c;
+  --ember-dim:rgba(226,96,60,.14);
+  --sage:#a8c69f;
+  --gold:#d9b26a;
+
+  --font-display:'Instrument Serif',Georgia,serif;
+  --font-body:'Instrument Sans',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,monospace;
+
+  --title-size:clamp(1.6rem,4.6vw,4.2rem);
+  --h2-size:clamp(1.15rem,2.6vw,2.15rem);
+  --body-size:clamp(.74rem,1.05vw,.98rem);
+  --micro-size:clamp(.55rem,.72vw,.66rem);
+  --code-size:clamp(.58rem,.82vw,.78rem);
+
+  --slide-padding:clamp(1.1rem,3.4vw,3.2rem);
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+
+/* ============================================================
+   MANDATORY VIEWPORT BASE  (frontend-slides / viewport-base.css)
+   ============================================================ */
+
+/* 1. Lock html/body to viewport */
+html, body {
+    height: 100%;
+    overflow-x: hidden;
+}
+
+html {
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+}
+
+/* 2. Each slide = exact viewport height */
+.slide {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh; /* Dynamic viewport height for mobile browsers */
+    overflow: hidden; /* CRITICAL: Prevent ANY overflow */
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* 3. Content container with flex for centering */
+.slide-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-height: 100%;
+    overflow: hidden; /* Double-protection against overflow */
+    padding: var(--slide-padding);
+}
+
+/* 5. Cards/containers use viewport-relative max sizes */
+.card, .container, .content-box {
+    max-width: min(90vw, 1000px);
+    max-height: min(80vh, 700px);
+}
+
+/* 6. Lists auto-scale with viewport */
+.feature-list, .bullet-list {
+    gap: clamp(0.4rem, 1vh, 1rem);
+}
+
+.feature-list li, .bullet-list li {
+    font-size: var(--body-size);
+    line-height: 1.4;
+}
+
+/* 7. Grids adapt to available space */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: clamp(0.5rem, 1.5vw, 1rem);
+}
+
+/* 8. Images constrained to viewport */
+img, .image-container {
+    max-width: 100%;
+    max-height: min(50vh, 400px);
+    object-fit: contain;
+}
+
+/* ---- responsive breakpoints (short viewports) ---- */
+@media (max-height: 700px) {
+    :root {
+        --slide-padding: clamp(0.75rem, 3vw, 2rem);
+        --title-size: clamp(1.25rem, 4.5vw, 2.5rem);
+        --h2-size: clamp(1rem, 3vw, 1.75rem);
+    }
+}
+@media (max-height: 600px) {
+    :root {
+        --slide-padding: clamp(0.5rem, 2.5vw, 1.5rem);
+        --title-size: clamp(1.1rem, 4vw, 2rem);
+        --body-size: clamp(0.7rem, 1.2vw, 0.95rem);
+    }
+    .nav-dots, .keyboard-hint, .decorative { display: none; }
+}
+@media (max-height: 500px) {
+    :root {
+        --slide-padding: clamp(0.4rem, 2vw, 1rem);
+        --title-size: clamp(1rem, 3.5vw, 1.5rem);
+        --h2-size: clamp(0.9rem, 2.5vw, 1.25rem);
+        --body-size: clamp(0.65rem, 1vw, 0.85rem);
+    }
+}
+@media (max-width: 600px) {
+    :root { --title-size: clamp(1.25rem, 7vw, 2.5rem); }
+    .grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+    html { scroll-behavior: auto; }
+}
+
+/* ============================================================
+   ATMOSPHERE — layered gradients, hairline grid, instrument frame
+   ============================================================ */
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body{
+  font-family:var(--font-body);
+  color:var(--ink);
+  background:
+    radial-gradient(1100px 780px at 82% -12%, rgba(226,96,60,.15), transparent 62%),
+    radial-gradient(900px 700px at 4% 106%, rgba(168,198,159,.09), transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+
+/* faint measurement grid, fixed so it reads as paper underneath the slides */
+.grid-overlay{
+  position:fixed; inset:0; z-index:0; pointer-events:none;
+  background-image:
+    linear-gradient(to right, rgba(244,241,232,.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244,241,232,.035) 1px, transparent 1px);
+  background-size: clamp(48px,7vw,96px) clamp(48px,7vw,96px);
+  mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 85%);
+}
+/* inset hairline frame — the "instrument bezel" */
+.frame{
+  position:fixed; inset:clamp(8px,1.3vw,18px); z-index:6; pointer-events:none;
+  border:1px solid var(--line-soft);
+}
+
+/* ============================================================
+   CHROME — progress bar, nav dots, HUD counter
+   ============================================================ */
+.progress{
+  position:fixed; top:0; left:0; height:2px; width:0%;
+  background:linear-gradient(90deg,var(--ember),var(--gold));
+  z-index:50; transition:width .15s linear;
+}
+.nav-dots{
+  position:fixed; right:clamp(10px,1.6vw,26px); top:50%; transform:translateY(-50%);
+  display:flex; flex-direction:column; gap:clamp(5px,.85vh,10px); z-index:40;
+}
+.nav-dots button{
+  width:6px; height:6px; padding:0; border-radius:50%; cursor:pointer;
+  border:1px solid rgba(244,241,232,.5); background:transparent;
+  transition:all .35s var(--ease);
+}
+.nav-dots button:hover{ border-color:var(--ember); transform:scale(1.5); }
+.nav-dots button.active{ background:var(--ember); border-color:var(--ember); height:18px; border-radius:3px; }
+
+.hud{
+  position:fixed; z-index:40; font-family:var(--font-mono);
+  font-size:var(--micro-size); letter-spacing:.16em; text-transform:uppercase;
+  color:var(--muted); pointer-events:none;
+}
+.hud--left{ left:clamp(16px,2.2vw,34px); bottom:clamp(12px,1.8vh,22px); }
+.hud--right{ right:clamp(16px,2.2vw,34px); bottom:clamp(12px,1.8vh,22px); }
+.hud b{ color:var(--ink); font-weight:500; }
+.hud .sep{ opacity:.4; margin:0 .5em; }
+@media (max-height:600px){ .hud{display:none;} }
+
+/* ============================================================
+   SLIDE SHELL
+   ============================================================ */
+.slide{ z-index:1; }
+.slide-inner{
+  flex:1; width:100%; max-width:1140px; margin:0 auto;
+  padding:var(--slide-padding);
+  display:flex; flex-direction:column; justify-content:center;
+  gap:clamp(.5rem,1.8vh,1.5rem);
+  overflow:hidden;
+}
+.slide-head{
+  display:flex; justify-content:space-between; align-items:baseline;
+  gap:1rem; padding-bottom:clamp(.4rem,1vh,.9rem);
+  border-bottom:1px solid var(--line-soft);
+}
+.kicker{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.2em; text-transform:uppercase; color:var(--ember);
+}
+.kicker--dim{ color:var(--muted); }
+
+/* ============================================================
+   TYPOGRAPHY
+   ============================================================ */
+h1{
+  font-family:var(--font-display); font-weight:400;
+  font-size:var(--title-size); line-height:.98;
+  letter-spacing:-.02em; text-wrap:balance;
+}
+h1 em, h2 em{ font-style:italic; color:var(--ember); }
+h2{
+  font-family:var(--font-display); font-weight:400;
+  font-size:var(--h2-size); line-height:1.08; letter-spacing:-.01em;
+  text-wrap:balance;
+}
+h3{
+  font-family:var(--font-body); font-weight:600;
+  font-size:clamp(.8rem,1.15vw,1rem); letter-spacing:-.005em;
+}
+p{ font-size:var(--body-size); line-height:1.55; color:var(--ink); }
+.lede{ font-size:clamp(.85rem,1.35vw,1.2rem); color:#e4e0d5; line-height:1.5; max-width:62ch; }
+.dim{ color:var(--muted); }
+.mono{ font-family:var(--font-mono); font-size:var(--code-size); }
+.ember{ color:var(--ember); }
+.sage{ color:var(--sage); }
+.gold{ color:var(--gold); }
+
+/* ============================================================
+   TITLE SLIDE
+   ============================================================ */
+.slide--title .slide-inner{ justify-content:center; gap:clamp(.8rem,2.4vh,2rem); }
+.title-mark{
+  font-family:var(--font-mono); font-size:var(--micro-size); letter-spacing:.34em;
+  text-transform:uppercase; color:var(--muted);
+  display:flex; align-items:center; gap:.8em;
+}
+.title-mark::before{ content:""; width:clamp(24px,6vw,70px); height:1px; background:var(--ember); }
+.title-main h1{ font-size:clamp(2rem,7vw,5.4rem); }
+.title-sub{
+  font-family:var(--font-display); font-style:italic;
+  font-size:clamp(.95rem,2vw,1.6rem); color:#cfcabb; line-height:1.3;
+}
+.title-meta{
+  display:flex; flex-wrap:wrap; gap:.4rem;
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  color:var(--muted); letter-spacing:.1em; text-transform:uppercase;
+}
+.title-meta span{ border:1px solid var(--line); padding:.35em .9em; border-radius:2px; }
+
+/* ============================================================
+   LINKS — buttons and link cards
+   ============================================================ */
+.links{ display:flex; flex-wrap:wrap; gap:clamp(.3rem,.8vw,.6rem); }
+.btn{
+  display:inline-flex; align-items:center; gap:.5em;
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.09em; text-transform:uppercase; text-decoration:none;
+  color:var(--ink); border:1px solid var(--line);
+  padding:.7em 1.1em; border-radius:2px; background:rgba(244,241,232,.02);
+  transition:all .3s var(--ease);
+}
+.btn:hover{ border-color:var(--ember); color:var(--ember); background:var(--ember-dim); transform:translateY(-1px); }
+.btn--solid{ background:var(--ember); border-color:var(--ember); color:#120c08; font-weight:500; }
+.btn--solid:hover{ background:var(--gold); border-color:var(--gold); color:#120c08; }
+.btn::after{ content:"↗"; font-size:1.05em; opacity:.75; }
+
+.link-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:clamp(.4rem,1vw,.8rem); }
+.link-card{
+  display:flex; flex-direction:column; gap:.45em;
+  text-decoration:none; color:inherit;
+  border:1px solid var(--line); border-radius:3px;
+  padding:clamp(.7rem,1.4vw,1.1rem);
+  background:linear-gradient(160deg, rgba(244,241,232,.045), rgba(244,241,232,.012));
+  transition:all .35s var(--ease);
+  position:relative; overflow:hidden;
+}
+.link-card::before{
+  content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--ember); transform:scaleY(0); transform-origin:top;
+  transition:transform .4s var(--ease);
+}
+.link-card:hover{ border-color:rgba(226,96,60,.5); transform:translateY(-3px); }
+.link-card:hover::before{ transform:scaleY(1); }
+.link-card .lc-label{
+  font-family:var(--font-mono); font-size:var(--micro-size); letter-spacing:.16em;
+  text-transform:uppercase; color:var(--ember);
+}
+.link-card .lc-title{ font-family:var(--font-display); font-size:clamp(.95rem,1.6vw,1.3rem); line-height:1.15; }
+.link-card .lc-desc{ font-size:var(--body-size); color:var(--muted); line-height:1.45; }
+.link-card .lc-path{ font-family:var(--font-mono); font-size:var(--micro-size); color:var(--muted); opacity:.8; }
+
+/* inline text link */
+.tlink{
+  color:var(--ink); text-decoration:none;
+  border-bottom:1px solid rgba(226,96,60,.55);
+  transition:all .25s var(--ease);
+}
+.tlink:hover{ color:var(--ember); border-bottom-color:var(--ember); }
+
+/* ============================================================
+   CARDS & LAYOUT PRIMITIVES
+   ============================================================ */
+.split{ display:grid; grid-template-columns:1.05fr .95fr; gap:clamp(.7rem,2vw,2rem); align-items:start; }
+.split--even{ grid-template-columns:1fr 1fr; }
+@media (max-width:820px){ .split, .split--even{ grid-template-columns:1fr; } }
+
+.card{
+  border:1px solid var(--line); border-radius:3px;
+  background:linear-gradient(165deg, rgba(244,241,232,.04), rgba(244,241,232,.008));
+  padding:clamp(.7rem,1.5vw,1.2rem);
+  display:flex; flex-direction:column; gap:.45em;
+  overflow:hidden;
+}
+.card--flat{ background:transparent; }
+.card--ember{ border-color:rgba(226,96,60,.35); background:linear-gradient(165deg, rgba(226,96,60,.11), rgba(226,96,60,.02)); }
+.card h3{ color:var(--ink); }
+.card p{ color:var(--muted); font-size:var(--body-size); }
+
+.stack{ display:flex; flex-direction:column; gap:clamp(.3rem,.9vh,.7rem); }
+.row{ display:flex; flex-wrap:wrap; gap:clamp(.3rem,.8vw,.6rem); align-items:center; }
+
+/* numbered list with instrument numerals */
+ol.steps{ list-style:none; display:flex; flex-direction:column; gap:clamp(.35rem,1vh,.75rem); counter-reset:s; }
+ol.steps li{
+  counter-increment:s; position:relative; padding-left:2.4em;
+  font-size:var(--body-size); line-height:1.5; color:#ddd8cb;
+}
+ol.steps li::before{
+  content:counter(s,decimal-leading-zero);
+  position:absolute; left:0; top:.05em;
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  color:var(--ember); letter-spacing:.1em;
+}
+ul.ticks{ list-style:none; display:flex; flex-direction:column; gap:clamp(.3rem,.9vh,.65rem); }
+ul.ticks li{
+  font-size:var(--body-size); line-height:1.5; color:#ddd8cb;
+  padding-left:1.5em; position:relative;
+}
+ul.ticks li::before{
+  content:"—"; position:absolute; left:0; color:var(--ember);
+}
+ul.ticks li b{ color:var(--ink); font-weight:600; }
+
+/* ============================================================
+   METRIC / STAT DISPLAY
+   ============================================================ */
+.stats{ display:flex; flex-wrap:wrap; gap:clamp(.5rem,1.6vw,1.6rem); }
+.stat{ display:flex; flex-direction:column; gap:.1em; min-width:0; }
+.stat .n{
+  font-family:var(--font-display); font-size:clamp(1.3rem,3vw,2.5rem);
+  line-height:1; letter-spacing:-.02em;
+}
+.stat .l{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+}
+
+/* ============================================================
+   CODE BLOCKS + COPY BUTTON
+   ============================================================ */
+.code-wrap{ position:relative; }
+.code{
+  font-family:var(--font-mono); font-size:var(--code-size); line-height:1.65;
+  background:#08090700; border:1px solid var(--line); border-radius:3px;
+  padding:clamp(.7rem,1.4vw,1.1rem);
+  color:#dcd7c9; overflow-x:auto; white-space:pre;
+  tab-size:2;
+}
+.code::-webkit-scrollbar{ height:4px; }
+.code::-webkit-scrollbar-thumb{ background:var(--line); }
+.code .c-dim{ color:#7c7f73; }
+.code .c-key{ color:var(--gold); }
+.code .c-str{ color:var(--sage); }
+.code .c-num{ color:var(--ember); }
+.copy{
+  position:absolute; top:.45rem; right:.45rem;
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.1em; text-transform:uppercase;
+  background:rgba(11,12,10,.85); color:var(--muted);
+  border:1px solid var(--line); border-radius:2px;
+  padding:.35em .7em; cursor:pointer;
+  transition:all .25s var(--ease); opacity:0;
+}
+.code-wrap:hover .copy, .copy:focus-visible{ opacity:1; }
+.copy:hover{ color:var(--ember); border-color:var(--ember); }
+.copy.done{ color:var(--sage); border-color:var(--sage); opacity:1; }
+
+/* ============================================================
+   DATA TABLE
+   ============================================================ */
+.dtable{ width:100%; border-collapse:collapse; font-size:var(--body-size); }
+.dtable th{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.13em; text-transform:uppercase; color:var(--muted);
+  text-align:left; padding:.55em .7em .55em 0; border-bottom:1px solid var(--line);
+  font-weight:400;
+}
+.dtable td{
+  padding:.5em .7em .5em 0; border-bottom:1px solid var(--line-soft);
+  color:#ddd8cb; vertical-align:top; line-height:1.4;
+}
+.dtable tr:last-child td{ border-bottom:none; }
+.dtable td:first-child{ color:var(--ink); font-weight:500; }
+.dtable .w{ font-family:var(--font-mono); color:var(--ember); font-size:var(--code-size); white-space:nowrap; }
+.dtable .pass{ color:var(--sage); font-family:var(--font-mono); font-size:var(--code-size); white-space:nowrap; }
+
+/* ============================================================
+   PIPELINE VISUAL (architecture slide)
+   ============================================================ */
+.pipe{ display:grid; grid-template-columns:1fr 1.05fr 1fr; gap:clamp(.4rem,1.4vw,1.1rem); align-items:stretch; }
+@media (max-width:860px){ .pipe{ grid-template-columns:1fr; } }
+.pipe-col{ display:flex; flex-direction:column; gap:.4rem; }
+.pipe-col .pc-head{
+  font-family:var(--font-mono); font-size:var(--micro-size); letter-spacing:.16em;
+  text-transform:uppercase; color:var(--muted); padding-bottom:.4em;
+  border-bottom:1px solid var(--line-soft);
+}
+.node{
+  border:1px solid var(--line); border-radius:2px;
+  padding:.45em .7em; font-family:var(--font-mono); font-size:var(--code-size);
+  color:#d8d3c5; background:rgba(244,241,232,.025);
+  display:flex; align-items:center; gap:.55em; line-height:1.25;
+}
+.node::before{ content:""; width:4px; height:4px; border-radius:50%; background:var(--muted); flex:none; }
+.node--trigger{ border-color:rgba(217,178,106,.45); }
+.node--trigger::before{ background:var(--gold); }
+.node--gate{ border-color:rgba(168,198,159,.4); }
+.node--gate::before{ background:var(--sage); }
+.node--ai{ border-color:rgba(226,96,60,.45); background:var(--ember-dim); }
+.node--ai::before{ background:var(--ember); }
+.node--log::before{ background:var(--sage); }
+.node-split{ display:grid; grid-template-columns:1fr 1fr; gap:.35rem; }
+.node-note{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  color:var(--muted); letter-spacing:.04em; line-height:1.5; margin-top:.2em;
+}
+.arrow-x{
+  text-align:center; color:var(--ember); font-family:var(--font-mono);
+  font-size:var(--micro-size); opacity:.8;
+}
+
+/* ============================================================
+   RUBRIC CALCULATOR (interactive)
+   ============================================================ */
+.calc{ display:grid; grid-template-columns:1.15fr .85fr; gap:clamp(.7rem,2vw,2rem); align-items:start; }
+@media (max-width:820px){ .calc{ grid-template-columns:1fr; } }
+.crit{
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center;
+  gap:clamp(.5rem,1.2vw,1rem); padding:clamp(.3rem,.9vh,.6rem) 0;
+  border-bottom:1px solid var(--line-soft);
+}
+.crit:last-child{ border-bottom:none; }
+.crit .cname{ font-size:var(--body-size); color:var(--ink); white-space:nowrap; }
+.crit .cname b{ color:var(--ember); font-family:var(--font-mono); font-size:var(--micro-size); margin-left:.4em; }
+.crit output{
+  font-family:var(--font-mono); font-size:var(--code-size);
+  color:var(--ink); min-width:3.2em; text-align:right;
+}
+input[type=range]{
+  -webkit-appearance:none; appearance:none; width:100%; height:2px;
+  background:linear-gradient(90deg,var(--ember) 0%,var(--ember) var(--fill,50%),rgba(244,241,232,.16) var(--fill,50%));
+  border-radius:2px; cursor:pointer; outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; width:11px; height:11px; border-radius:50%;
+  background:var(--ink); border:2px solid var(--ember); cursor:grab;
+  transition:transform .2s var(--ease);
+}
+input[type=range]::-webkit-slider-thumb:hover{ transform:scale(1.25); }
+input[type=range]::-moz-range-thumb{
+  width:11px; height:11px; border-radius:50%; background:var(--ink);
+  border:2px solid var(--ember); cursor:grab;
+}
+.total-box{
+  border:1px solid rgba(226,96,60,.35); border-radius:3px;
+  background:linear-gradient(165deg, rgba(226,96,60,.1), rgba(226,96,60,.015));
+  padding:clamp(.7rem,1.5vw,1.1rem);
+  display:flex; flex-direction:column; gap:.5em;
+}
+.total-line{ display:flex; align-items:baseline; justify-content:space-between; gap:.6em; }
+.total-line .tv{
+  font-family:var(--font-display); font-size:clamp(1.6rem,3.6vw,2.8rem);
+  line-height:1; letter-spacing:-.02em;
+}
+.total-line .tl{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+}
+.verdict{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.1em; text-transform:uppercase; color:var(--sage);
+  border-top:1px solid var(--line-soft); padding-top:.6em;
+}
+.formula{
+  font-family:var(--font-mono); font-size:var(--code-size); color:var(--muted);
+  line-height:1.6;
+}
+.formula b{ color:var(--ink); font-weight:500; }
+.calc-reset{
+  align-self:flex-start; margin-top:.4em;
+  font-family:var(--font-mono); font-size:var(--micro-size); letter-spacing:.1em;
+  text-transform:uppercase; color:var(--muted); background:transparent;
+  border:1px solid var(--line); border-radius:2px; padding:.4em .8em; cursor:pointer;
+  transition:all .25s var(--ease);
+}
+.calc-reset:hover{ color:var(--ember); border-color:var(--ember); }
+
+/* ============================================================
+   EVIDENCE / QUOTE BITS
+   ============================================================ */
+.pull{
+  font-family:var(--font-display); font-style:italic;
+  font-size:clamp(1rem,2.1vw,1.7rem); line-height:1.35; color:#e8e3d5;
+  border-left:2px solid var(--ember); padding-left:clamp(.7rem,1.6vw,1.2rem);
+  max-width:70ch;
+}
+.badge{
+  font-family:var(--font-mono); font-size:var(--micro-size);
+  letter-spacing:.12em; text-transform:uppercase;
+  padding:.3em .6em; border-radius:2px; white-space:nowrap;
+  border:1px solid var(--line); color:var(--muted);
+}
+.badge--pass{ color:var(--sage); border-color:rgba(168,198,159,.4); background:rgba(168,198,159,.07); }
+.badge--fail{ color:var(--ember); border-color:rgba(226,96,60,.4); background:var(--ember-dim); }
+
+/* ============================================================
+   REVEAL ANIMATIONS (triggered by .visible from IntersectionObserver)
+   ============================================================ */
+.reveal{
+  opacity:0; transform:translateY(18px);
+  transition:opacity .7s var(--ease), transform .7s var(--ease);
+}
+.slide.visible .reveal{ opacity:1; transform:none; }
+.slide.visible .reveal:nth-child(1){ transition-delay:.04s; }
+.slide.visible .reveal:nth-child(2){ transition-delay:.10s; }
+.slide.visible .reveal:nth-child(3){ transition-delay:.16s; }
+.slide.visible .reveal:nth-child(4){ transition-delay:.22s; }
+.slide.visible .reveal:nth-child(5){ transition-delay:.28s; }
+.slide.visible .reveal:nth-child(6){ transition-delay:.34s; }
+
+/* pipeline nodes cascade in on the architecture slide */
+.slide.visible .node{ animation:nodeIn .55s var(--ease) both; }
+.slide.visible .node:nth-child(2){ animation-delay:.05s; }
+.slide.visible .node:nth-child(3){ animation-delay:.10s; }
+.slide.visible .node:nth-child(4){ animation-delay:.15s; }
+.slide.visible .node:nth-child(5){ animation-delay:.20s; }
+@keyframes nodeIn{ from{opacity:0; transform:translateX(-6px);} to{opacity:1; transform:none;} }
+
+/* soft ember pulse on the accent rule of the title slide */
+@keyframes breathe{ 0%,100%{opacity:.55;} 50%{opacity:1;} }
+.title-mark::before{ animation:breathe 5s ease-in-out infinite; }
+
+/* keyboard hint */
+.keyboard-hint{
+  position:fixed; left:50%; bottom:clamp(10px,1.6vh,20px); transform:translateX(-50%);
+  font-family:var(--font-mono); font-size:var(--micro-size); color:var(--muted);
+  letter-spacing:.12em; text-transform:uppercase; z-index:40;
+  opacity:.65; pointer-events:none; transition:opacity .6s ease;
+}
+.keyboard-hint.hide{ opacity:0; }
+
+/* ============================================================
+   DENSITY GUARDS for short viewports
+   ============================================================ */
+@media (max-height:640px){
+  .stats{ gap:.6rem 1.2rem; }
+  .stat .n{ font-size:clamp(1.1rem,2.2vw,1.7rem); }
+  .card{ padding:.55rem .7rem; }
+  .code{ line-height:1.5; }
+}
+@media print{
+  html{scroll-snap-type:none;}
+  .slide{height:auto; min-height:0; page-break-after:always; overflow:visible;}
+  .nav-dots,.hud,.progress,.keyboard-hint,.frame,.grid-overlay{display:none;}
+  .reveal{opacity:1; transform:none;}
+}
+</style>
+</head>
+<body>
+
+<div class="grid-overlay" aria-hidden="true"></div>
+<div class="frame" aria-hidden="true"></div>
+<div class="progress" id="progress" aria-hidden="true"></div>
+<nav class="nav-dots" id="dots" aria-label="Slide navigation"></nav>
+<div class="hud hud--left">AUTO-052 <span class="sep">/</span> walkthrough</div>
+<div class="hud hud--right"><b id="curNum">01</b> <span class="sep">/</span> <span id="totalNum">18</span></div>
+<div class="keyboard-hint" id="hint">↓ ↑ arrows · space · click dots</div>
+
+<main>
+
+<!-- ============================================================
+     01 · TITLE
+     ============================================================ -->
+<section class="slide slide--title" data-title="Start">
+  <div class="slide-inner">
+    <div class="title-mark reveal">Prompt evaluation · individual assignment</div>
+
+    <div class="title-main reveal">
+      <h1>Two prompts walk into a<br><em>rubric.</em></h1>
+    </div>
+
+    <p class="title-sub reveal">A webhook, 23 nodes, four criteria and a winner — the complete AUTO-052 build, end to end.</p>
+
+    <div class="title-meta reveal">
+      <span>n8n cloud</span><span>Gemini 2.5</span><span>Python mirror</span><span>23 tests</span>
+    </div>
+
+    <div class="links reveal">
+      <a class="btn btn--solid" href="https://github.com/Needless64/prompt-evaluation-workflow" target="_blank" rel="noopener">Repository</a>
+      <a class="btn" href="https://needless64.app.n8n.cloud/workflow/xx8ywABfI3Iph5Qe" target="_blank" rel="noopener">Open in n8n</a>
+      <a class="btn" href="../frontend/index.html" target="_blank" rel="noopener">Demo page</a>
+      <a class="btn" href="https://github.com/Needless64/prompt-evaluation-workflow/blob/main/NOTES.md" target="_blank" rel="noopener">Notes</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     02 · THE PROBLEM
+     ============================================================ -->
+<section class="slide" data-title="The problem">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">01 — The problem</span>
+      <span class="kicker kicker--dim">why this exists</span>
+    </div>
+
+    <h2 class="reveal">“Which prompt is <em>better</em>?” is not a feeling.<br>It should be a number you can defend.</h2>
+
+    <p class="lede reveal">Prompt tweaking usually ends in taste. This workflow turns it into a measurement: send both prompts in one request, run the model on each in turn, score both answers against the same rubric, and return two scorecards plus a winner — with the reason for the decision attached.</p>
+
+    <div class="stats reveal">
+      <div class="stat"><span class="n">2</span><span class="l">prompts per request</span></div>
+      <div class="stat"><span class="n">4</span><span class="l">weighted criteria</span></div>
+      <div class="stat"><span class="n">/20</span><span class="l">rubric total</span></div>
+      <div class="stat"><span class="n">23</span><span class="l">workflow nodes</span></div>
+      <div class="stat"><span class="n">23</span><span class="l">passing tests</span></div>
+    </div>
+
+    <div class="row reveal" style="gap:.5rem 1.5rem; font-family:var(--font-mono); font-size:var(--micro-size); color:var(--muted); letter-spacing:.1em; text-transform:uppercase;">
+      <span>receive</span><span class="ember">→</span><span>split A / B</span><span class="ember">→</span><span>generate</span><span class="ember">→</span><span>score</span><span class="ember">→</span><span>decide</span><span class="ember">→</span><span>log + reply</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     03 · WHAT'S IN THE BOX
+     ============================================================ -->
+<section class="slide" data-title="Deliverables">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">02 — What is in the box</span>
+      <span class="kicker kicker--dim">three builds, one contract</span>
+    </div>
+
+    <h2 class="reveal">One rubric, <em>three</em> ways in.</h2>
+    <p class="lede reveal">The n8n workflow is the deliverable. The Python prototype proves the logic is not welded to n8n. The demo page is the front door for anyone who just wants to press a button.</p>
+
+    <div class="link-grid reveal">
+      <a class="link-card" href="https://needless64.app.n8n.cloud/workflow/xx8ywABfI3Iph5Qe" target="_blank" rel="noopener">
+        <span class="lc-label">Primary · n8n cloud</span>
+        <span class="lc-title">The workflow</span>
+        <span class="lc-desc">Webhook → validation → mock or Gemini → rubric → data table → JSON reply. 23 nodes, shipped inactive until you publish it.</span>
+        <span class="lc-path">n8n-workflow.json · id xx8ywABfI3Iph5Qe</span>
+      </a>
+      <a class="link-card" href="https://github.com/Needless64/prompt-evaluation-workflow/tree/main/src" target="_blank" rel="noopener">
+        <span class="lc-label">Mirror · Python</span>
+        <span class="lc-title">The prototype</span>
+        <span class="lc-desc">Same node boundaries, same score maths, runnable offline. Optional LLM-as-judge when you supply a key.</span>
+        <span class="lc-path">src/ · run_all.py · tests/</span>
+      </a>
+      <a class="link-card" href="../frontend/index.html" target="_blank" rel="noopener">
+        <span class="lc-label">Front door · browser</span>
+        <span class="lc-title">The demo page</span>
+        <span class="lc-desc">Two tabs — with n8n and with Python — side by side prompt A / B panels, inline scorecards, local fallback scoring.</span>
+        <span class="lc-path">frontend/index.html · no build step</span>
+      </a>
+      <a class="link-card" href="../presentation/AUTO-052_Prompt_Evaluation_Workflow.pptx" target="_blank" rel="noopener">
+        <span class="lc-label">Submission · deck</span>
+        <span class="lc-title">The PowerPoint</span>
+        <span class="lc-desc">12 generated slides covering approach, rubric, evidence and setup. Regenerate any time with one command.</span>
+        <span class="lc-path">presentation/ · build_ppt.py</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     04 · ARCHITECTURE
+     ============================================================ -->
+<section class="slide" data-title="Architecture">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">03 — Architecture</span>
+      <span class="kicker kicker--dim">23 nodes · two entry points</span>
+    </div>
+
+    <div class="pipe">
+      <div class="pipe-col">
+        <div class="pc-head">Ingest &amp; gate</div>
+        <div class="node node--trigger">Evaluation Webhook</div>
+        <div class="node node--trigger">Run Mock Dataset</div>
+        <div class="node">Normalize Request</div>
+        <div class="node">Build Prompt Pairs</div>
+        <div class="node node--gate">Input Valid?</div>
+        <div class="node-note">One request becomes two items:<br>prompt-a and prompt-b.</div>
+      </div>
+
+      <div class="pipe-col">
+        <div class="pc-head">Generate</div>
+        <div class="node">Select Prompt</div>
+        <div class="node node--gate">Use Real AI?</div>
+        <div class="node-split">
+          <div class="node node--ai">Mock LLM</div>
+          <div class="node node--ai">AI Agent</div>
+        </div>
+        <div class="node-note">Default lane makes zero network calls.<br>Gemini lane: agent + chat model + think tool.</div>
+        <div class="node">Normalize AI Response</div>
+        <div class="node node--log">Score Output</div>
+      </div>
+
+      <div class="pipe-col">
+        <div class="pc-head">Record &amp; answer</div>
+        <div class="node node--log">Log Run To Data Table</div>
+        <div class="node node--log">Aggregate Results</div>
+        <div class="node node--gate">Is Webhook Response?</div>
+        <div class="node node--ai">Respond With Result · 200</div>
+        <div class="node-split">
+          <div class="node node--gate">Build Rejection</div>
+          <div class="node node--ai">Respond Invalid · 400</div>
+        </div>
+        <div class="node-note">Responders are gated on<br>_source === "webhook", so dataset<br>runs never answer a request<br>that does not exist.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     05 · REQUEST CONTRACT
+     ============================================================ -->
+<section class="slide" data-title="Request">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">04 — Contract · in</span>
+      <span class="kicker kicker--dim">POST /webhook/prompt-eval</span>
+    </div>
+
+    <h2 class="reveal">Both prompts, one <em>POST</em>.</h2>
+
+    <div class="split reveal">
+      <div class="code-wrap">
+        <button class="copy" type="button">copy</button>
+<pre class="code">curl -X POST "$N8N_URL/webhook/prompt-eval" \
+  -H <span class="c-str">'Content-Type: application/json'</span> \
+  -d <span class="c-str">'{
+    "id": "evt-42",
+    "prompt_a": "Explain bounded retry.",
+    "prompt_b": "Explain bounded retry.",
+    "model": "gemini-2.5-flash",
+    "use_real_ai": true
+  }'</span></pre>
+      </div>
+
+      <table class="dtable">
+        <thead><tr><th>Field</th><th>Default</th><th>Behaviour</th></tr></thead>
+        <tbody>
+          <tr><td>prompt_a / prompt_b</td><td class="w">—</td><td>Either or both; each becomes its own item</td></tr>
+          <tr><td>use_real_ai</td><td class="w">false</td><td>Mock unless truthy (<span class="mono">true · 1 · yes · on</span>)</td></tr>
+          <tr><td>model</td><td class="w">2.5-flash</td><td>Gemini model id, passed through</td></tr>
+          <tr><td>id</td><td class="w">epoch ms</td><td>Echoed as <span class="mono">event_id</span> and logged</td></tr>
+          <tr><td>input_text + prompt_id</td><td class="w">legacy</td><td>Single-event contract used by the dataset</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="mono dim reveal">Normalize Request reads <span class="gold">$json.body?.x ?? $json.x</span>, so webhook payloads and dataset items share one node. <span class="gold">has_dual</span> is presence-based — <span class="gold">prompt_a: ""</span> is an empty prompt, not a missing one.</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     06 · RESPONSE CONTRACT
+     ============================================================ -->
+<section class="slide" data-title="Response">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">05 — Contract · out</span>
+      <span class="kicker kicker--dim">execution #32 · real Gemini</span>
+    </div>
+
+    <div class="split reveal">
+      <div>
+        <h2>Two scorecards,<br>one <em>verdict</em>.</h2>
+        <p class="lede">The reply is not just numbers. It names the winner, says <span class="mono ember">what</span> decided it and by how much — so a close call is visible instead of hidden behind a rounded tie.</p>
+        <div class="stats" style="margin-top:.3rem">
+          <div class="stat"><span class="n ember">17.6</span><span class="l">prompt-a</span></div>
+          <div class="stat"><span class="n sage">19.2</span><span class="l">prompt-b</span></div>
+          <div class="stat"><span class="n">1.6</span><span class="l">margin</span></div>
+        </div>
+      </div>
+
+      <div class="code-wrap">
+        <button class="copy" type="button">copy</button>
+<pre class="code">{
+  <span class="c-key">"event_id"</span>: <span class="c-str">"evt-42"</span>,
+  <span class="c-key">"status"</span>:   <span class="c-str">"ok"</span>,
+  <span class="c-key">"winner"</span>:   <span class="c-str">"prompt-b"</span>,
+  <span class="c-key">"decided_by"</span>: <span class="c-str">"score"</span>,
+  <span class="c-key">"margin"</span>:   <span class="c-num">1.6</span>,
+  <span class="c-key">"totals"</span>: { <span class="c-str">"prompt-a"</span>: <span class="c-num">17.6</span>, <span class="c-str">"prompt-b"</span>: <span class="c-num">19.2</span> },
+  <span class="c-key">"results"</span>: [ <span class="c-dim">/* one card per prompt */</span> ]
+}</pre>
+      </div>
+    </div>
+
+    <p class="mono dim reveal">Invalid input returns HTTP 400 — <span class="ember">EMPTY_INPUT</span> — with <span class="gold">event_id</span>, <span class="gold">error_code</span> and a human <span class="gold">reason</span>.</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     07 · RUBRIC
+     ============================================================ -->
+<section class="slide" data-title="Rubric">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">06 — The rubric</span>
+      <span class="kicker kicker--dim">continuous 0–5, weighted, then ×4</span>
+    </div>
+
+    <h2 class="reveal">Four criteria. Four <em>weights</em>. A total you can reproduce.</h2>
+
+    <div class="reveal" style="border:1px solid rgba(226,96,60,.3); border-radius:3px; padding:clamp(.6rem,1.3vw,1rem); background:linear-gradient(165deg,rgba(226,96,60,.09),rgba(226,96,60,.01));">
+      <div class="formula">total = <b>4 ×</b> ( 0.30·relevance + 0.40·accuracy + 0.20·conciseness + 0.10·format )</div>
+    </div>
+
+    <table class="dtable reveal">
+      <thead><tr><th>Criterion</th><th>Weight</th><th>How it is computed</th></tr></thead>
+      <tbody>
+        <tr><td>Relevance</td><td class="w">0.30</td><td>Share of the question's content words (stop-words removed) the answer covers: <span class="mono">5 × min(1, coverage / 0.8)</span></td></tr>
+        <tr><td>Accuracy</td><td class="w">0.40</td><td><span class="mono">2.5 + 2 × coverage</span>, <span class="mono">+0.5</span> in the 12–200 word sweet spot, <span class="mono">−1.5</span> for hedging or meta-commentary</td></tr>
+        <tr><td>Conciseness</td><td class="w">0.20</td><td>Answer length against a band sized to the question: <span class="mono">min = clamp(q×3, 12, 40)</span>, <span class="mono">max = clamp(q×20, 60, 200)</span></td></tr>
+        <tr><td>Format</td><td class="w">0.10</td><td><span class="mono">1 +</span> structures detected — bullets, <span class="mono">Heading:</span> sections, paragraphs, numbered lists — capped at 5</td></tr>
+      </tbody>
+    </table>
+
+    <p class="mono dim reveal">Defined once in <span class="gold">config/rubric.yaml</span>, mirrored in <span class="gold">scripts/score_output.js</span> (n8n Code node) and <span class="gold">src/scorer.py</span> (Python).</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     08 · INTERACTIVE CALCULATOR
+     ============================================================ -->
+<section class="slide" data-title="Try the rubric">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">07 — Try it</span>
+      <span class="kicker kicker--dim">live · the real formula</span>
+    </div>
+
+    <h2 class="reveal">Move the sliders. Watch the <em>total</em>.</h2>
+
+    <div class="calc reveal">
+      <div class="stack" id="calcCard">
+        <div class="crit">
+          <span class="cname">Relevance <b>×0.30</b></span>
+          <input type="range" min="0" max="5" step="0.1" value="4.4" data-w="0.30" aria-label="Relevance score">
+          <output>4.40</output>
+        </div>
+        <div class="crit">
+          <span class="cname">Accuracy <b>×0.40</b></span>
+          <input type="range" min="0" max="5" step="0.1" value="4.9" data-w="0.40" aria-label="Accuracy score">
+          <output>4.90</output>
+        </div>
+        <div class="crit">
+          <span class="cname">Conciseness <b>×0.20</b></span>
+          <input type="range" min="0" max="5" step="0.1" value="4.3" data-w="0.20" aria-label="Conciseness score">
+          <output>4.30</output>
+        </div>
+        <div class="crit">
+          <span class="cname">Format <b>×0.10</b></span>
+          <input type="range" min="0" max="5" step="0.1" value="2.0" data-w="0.10" aria-label="Format compliance score">
+          <output>2.00</output>
+        </div>
+        <button class="calc-reset" type="button" id="calcReset">reset to execution #32</button>
+      </div>
+
+      <div class="total-box">
+        <div class="total-line">
+          <span class="tl">total</span>
+          <span class="tv"><span id="calcTotal">17.61</span><span class="dim mono" style="font-size:.5em"> /20</span></span>
+        </div>
+        <div class="formula" id="calcBreakdown">4 × (1.32 + 1.96 + 0.86 + 0.20)</div>
+        <div class="verdict" id="calcVerdict">above the 19.2 winner? drag further.</div>
+      </div>
+    </div>
+
+    <p class="mono dim reveal">This panel is the shipped arithmetic, not an illustration: <span class="gold">src/scorer.py</span> produces these exact numbers for the execution #32 answer.</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     09 · DESIGN DECISIONS
+     ============================================================ -->
+<section class="slide" data-title="Design decisions">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">08 — Two decisions that mattered</span>
+      <span class="kicker kicker--dim">found by testing, not by taste</span>
+    </div>
+
+    <div class="split--even split">
+      <div class="card reveal">
+        <span class="kicker">Before</span>
+        <h3>Integer sub-scores collapsed the field</h3>
+        <p>Rounding each criterion to 1–5 mapped unrelated answers onto the same weighted total — <span class="mono ember">3.8 vs 3.8</span> — so every comparison read as a tie.</p>
+        <p style="color:var(--ink)">Fix: continuous 0–5 criteria. Small real differences survive the weights.</p>
+      </div>
+
+      <div class="card reveal">
+        <span class="kicker">Before</span>
+        <h3>A length ratio punished every good answer</h3>
+        <p><span class="mono ember">outLen / inLen</span> gave a 1/5 to any honest answer, because real answers are longer than the question.</p>
+        <p style="color:var(--ink)">Fix: a word band sized to the question. Full marks inside it, gentle decay outside.</p>
+      </div>
+    </div>
+
+    <div class="pull reveal">Both bugs looked like “the two prompts are identical”. Neither was. The scorer was erasing the difference.</div>
+  </div>
+</section>
+
+<!-- ============================================================
+     10 · WINNER DECISION
+     ============================================================ -->
+<section class="slide" data-title="Tie-breaks">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">09 — Deciding</span>
+      <span class="kicker kicker--dim">Aggregate Results</span>
+    </div>
+
+    <h2 class="reveal">Totals first. Then a <em>stated</em> tie-break chain.</h2>
+
+    <div class="row reveal" style="gap:.45rem; font-family:var(--font-mono); font-size:var(--code-size); flex-wrap:wrap;">
+      <span class="badge badge--pass">total_raw</span><span class="ember">→</span>
+      <span class="badge">accuracy</span><span class="ember">→</span>
+      <span class="badge">relevance</span><span class="ember">→</span>
+      <span class="badge">conciseness</span><span class="ember">→</span>
+      <span class="badge">format</span><span class="ember">→</span>
+      <span class="badge">answer words</span>
+    </div>
+
+    <div class="split--even split reveal">
+      <div class="stack">
+        <ul class="ticks">
+          <li><b>Unrounded first.</b> Comparison uses <span class="mono">total_raw</span>; the display total is rounded only when written.</li>
+          <li><b>Say why.</b> <span class="mono">decided_by</span> reports <span class="mono">score</span>, <span class="mono">criteria:accuracy</span>, <span class="mono">completeness</span> or <span class="mono">identical</span>.</li>
+          <li><b>Say by how much.</b> <span class="mono">margin</span> carries the gap, so 19.2 vs 19.1 does not read like 19.2 vs 12.</li>
+        </ul>
+      </div>
+      <div class="card card--ember">
+        <h3><span class="mono ember">tie</span> is reserved for byte-identical answers</h3>
+        <p>Not for “the totals rounded to the same value”. If two different answers land on the same total there is still a winner — the chain finds it, and <span class="mono">decided_by</span> admits that the score did not settle it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     11 · FAILURE PATHS
+     ============================================================ -->
+<section class="slide" data-title="Failure paths">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">10 — When it goes wrong</span>
+      <span class="kicker kicker--dim">reject · retry · log</span>
+    </div>
+
+    <h2 class="reveal">Bad input is <em>answered</em>, not swallowed.</h2>
+
+    <table class="dtable reveal">
+      <thead><tr><th>Case</th><th>Path</th><th>What a caller sees</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Blank input</td>
+          <td><span class="mono">Input Valid?</span> → false → <span class="mono">Build Rejection</span> → log → <span class="mono">Respond Invalid</span></td>
+          <td><span class="badge badge--fail">HTTP 400</span> <span class="mono">EMPTY_INPUT</span>, no score, no connector call</td>
+        </tr>
+        <tr>
+          <td>Simulated provider failure</td>
+          <td>Mock connector retries, then returns <span class="mono">SIMULATED_CONNECTOR_FAILURE</span></td>
+          <td>Row with <span class="mono">status: failed</span>, <span class="mono">attempts</span> and the code — the run continues</td>
+        </tr>
+        <tr>
+          <td>Retry budget</td>
+          <td>Bounded: 4 attempts maximum, never unbounded</td>
+          <td><span class="mono">attempts</span> on the record; no silent infinite loop</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="split--even split reveal">
+      <div class="card">
+        <h3>No real external action, by default</h3>
+        <p>Mock mode is the default path in both implementations. Gemini is reached only when the request asks (<span class="mono">use_real_ai</span>) <b>and</b> the owner has attached a credential. Python mirrors it with <span class="mono">src/gate.py</span> defaulting OFF.</p>
+      </div>
+      <div class="card">
+        <h3>Rejections are logged too</h3>
+        <p><span class="mono">Log Rejection To Data Table</span> writes the same row shape with null scores. A rejected event leaves a trace instead of vanishing into a 400.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     12 · DETERMINISM
+     ============================================================ -->
+<section class="slide" data-title="Determinism">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">11 — Repeats</span>
+      <span class="kicker kicker--dim">same input, same answer, same total</span>
+    </div>
+
+    <div class="split">
+      <div class="stack reveal">
+        <h2>Deterministic by <em>construction</em>.</h2>
+        <p class="lede">No randomness in the rubric. Same answer in, same total out — which is what makes the benchmark trustworthy.</p>
+        <ul class="ticks">
+          <li><b>Verified on the fixture.</b> <span class="mono">evt-repeat</span> is byte-identical to <span class="mono">evt-valid</span> and produces the same total.</li>
+          <li><b>History is append-only.</b> Each run is a new row keyed by <span class="mono">run_id = &lt;event_id&gt;-&lt;epoch ms&gt;</span>.</li>
+          <li><b>One honest exception.</b> With <span class="mono">use_real_ai: true</span> the answer itself varies, so scores are stable per answer, not per prompt. That path is opt-in.</li>
+        </ul>
+      </div>
+
+      <div class="card reveal">
+        <span class="kicker">Fixture · data/samples.json</span>
+        <table class="dtable">
+          <tbody>
+            <tr><td>evt-valid</td><td class="pass">scored · prompt-a</td></tr>
+            <tr><td>evt-valid-b</td><td class="pass">scored · prompt-b</td></tr>
+            <tr><td>evt-invalid</td><td><span class="badge badge--fail">rejected</span></td></tr>
+            <tr><td>evt-failure</td><td><span class="badge badge--fail">failed</span></td></tr>
+            <tr><td>evt-repeat</td><td class="pass">same total as evt-valid</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     13 · LOGGED OUTPUT
+     ============================================================ -->
+<section class="slide" data-title="Logging">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">12 — What gets recorded</span>
+      <span class="kicker kicker--dim">prompt_eval_runs · 17 columns</span>
+    </div>
+
+    <h2 class="reveal">A row per answer, in <em>one</em> table.</h2>
+
+    <div class="split reveal">
+      <div class="code-wrap">
+        <button class="copy" type="button">copy</button>
+<pre class="code">run_id          event_id-1765...
+timestamp_iso   2026-12-10T09:14:02Z
+event_id        evt-42
+kind            manual
+prompt_id       prompt-a
+model           gemini-2.5-flash
+status          ok
+error_code      null
+attempts        1
+latency_ms      0
+total_score     17.61
+relevance       4.4
+accuracy        4.9
+conciseness     4.3
+format_compliance 2.0
+raw_output      "A bounded retry ..."
+input_text      "Explain bounded retry."</pre>
+      </div>
+
+      <div class="stack">
+        <div class="card card--flat">
+          <h3>Three surfaces, one shape</h3>
+          <p><b class="dim">n8n</b> — data table <span class="mono">prompt_eval_runs</span>, both scored and rejected rows.</p>
+          <p><b class="dim">Python</b> — append-only <span class="mono">logs/runs_&lt;date&gt;.jsonl</span> and <span class="mono">results/summary_&lt;ts&gt;.csv</span>.</p>
+          <p><b class="dim">Benchmark</b> — <span class="mono">benchmark/report_&lt;ts&gt;.md</span> summarises A vs B (regenerate with <span class="mono">run_all.py</span>; gitignored).</p>
+        </div>
+        <a class="btn" href="https://github.com/Needless64/prompt-evaluation-workflow/blob/main/src/logger.py" target="_blank" rel="noopener">src/logger.py</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     14 · SECURITY
+     ============================================================ -->
+<section class="slide" data-title="Security">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">13 — Secrets</span>
+      <span class="kicker kicker--dim">nothing to leak in the repo</span>
+    </div>
+
+    <h2 class="reveal">No keys in the <em>history</em>.</h2>
+
+    <div class="split reveal">
+      <div class="stack">
+        <ul class="ticks">
+          <li><b>Only a template ships.</b> <span class="mono">.env.example</span> is committed; <span class="mono">.env</span>, <span class="mono">.mcp.json</span> and <span class="mono">.n8n-refs/</span> are ignored.</li>
+          <li><b>The export names its credential, never embeds it.</b> An imported copy uses whichever Gemini credential the importer attaches.</li>
+          <li><b>Redaction at write time.</b> <span class="mono">src/logger.py</span> scrubs API keys, tokens, passwords and <span class="mono">sk-…</span> patterns — covered by tests.</li>
+          <li><b>External calls are opt-in.</b> Default runs are fully mocked and touch no network.</li>
+        </ul>
+      </div>
+
+      <div class="card card--ember">
+        <span class="kicker">The rule</span>
+        <p style="color:var(--ink); font-size:clamp(.85rem,1.3vw,1.05rem)">The repository is safe to clone, fork and publish. Anyone can run the whole thing in mock mode with zero credentials — and the real path stays behind an explicit switch that only the owner can arm.</p>
+        <a class="btn" href="https://github.com/Needless64/prompt-evaluation-workflow/blob/main/.env.example" target="_blank" rel="noopener">.env.example</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     15 · EVIDENCE
+     ============================================================ -->
+<section class="slide" data-title="Evidence">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">14 — Evidence</span>
+      <span class="kicker kicker--dim">from execution history, not promises</span>
+    </div>
+
+    <h2 class="reveal">Every claim has a <em>run</em> behind it.</h2>
+
+    <table class="dtable reveal">
+      <thead><tr><th>Check</th><th>Where</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Dual prompt, mock</td><td>exec #34</td><td class="pass">A 18.4 · B 18.1 · status ok ×2</td></tr>
+        <tr><td>Dual prompt, Gemini answers</td><td>exec #32 / #33</td><td class="pass">B 19.2 over A 17.6 · decided_by score</td></tr>
+        <tr><td>Invalid event</td><td>exec #35 · evt-invalid</td><td class="pass">400 EMPTY_INPUT · no score · no call</td></tr>
+        <tr><td>Simulated failure</td><td>exec #35 · evt-failure</td><td class="pass">failure code logged · run continues</td></tr>
+        <tr><td>Repeat event</td><td>exec #35 · evt-repeat</td><td class="pass">identical total to evt-valid</td></tr>
+        <tr><td>Dataset skips responders</td><td>exec #35</td><td class="pass">4 scored · no webhook reply attempted</td></tr>
+        <tr><td>Unit + integration + E2E</td><td>pytest</td><td class="pass">23 passed</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================================================
+     16 · RUN IT
+     ============================================================ -->
+<section class="slide" data-title="Run it">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">15 — Run it yourself</span>
+      <span class="kicker kicker--dim">two minutes, no credentials</span>
+    </div>
+
+    <div class="split reveal">
+      <div class="code-wrap">
+        <button class="copy" type="button">copy</button>
+<pre class="code"><span class="c-dim"># 1. install and prove it works</span>
+pip install -r requirements.txt
+python -m pytest tests -q      <span class="c-dim"># 23 passed</span>
+
+<span class="c-dim"># 2. full mock run: fixture, scores, benchmark</span>
+python run_all.py
+
+<span class="c-dim"># 3. local webhook for the demo page</span>
+python -m src.__main__ --webhook
+
+<span class="c-dim"># 4. real Gemini, runtime key only</span>
+python run_all.py --api-key $GEMINI_KEY</pre>
+      </div>
+
+      <div class="stack">
+        <h2>Clone, run, <em>then</em> read.</h2>
+        <p class="lede">Mock mode makes no network calls, so the whole pipeline — including the failure fixture — runs offline.</p>
+        <div class="links">
+          <a class="btn btn--solid" href="https://github.com/Needless64/prompt-evaluation-workflow" target="_blank" rel="noopener">Clone repo</a>
+          <a class="btn" href="../frontend/index.html" target="_blank" rel="noopener">Demo page</a>
+        </div>
+        <p class="mono dim">Page tabs: <span class="sage">with n8n</span> posts to the webhook (URL editable, Gemini toggle on by default) · <span class="sage">with python</span> posts to 127.0.0.1:8765. If neither answers, the page scores in-browser with the same rubric.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     17 · LIMITATIONS
+     ============================================================ -->
+<section class="slide" data-title="Limits">
+  <div class="slide-inner">
+    <div class="slide-head">
+      <span class="kicker">16 — Honest limits</span>
+      <span class="kicker kicker--dim">what this does not do</span>
+    </div>
+
+    <h2 class="reveal">Where the rubric <em>stops</em> being enough.</h2>
+
+    <div class="split--even split reveal">
+      <div class="card">
+        <h3>Ships unpublished</h3>
+        <p><span class="mono">active: false</span>. Until the workflow is published, the production URL returns 404 and the page uses the test URL while the editor is listening. Publishing is a deliberate, owner-only step.</p>
+      </div>
+      <div class="card">
+        <h3>Answer quality, not prompt quality</h3>
+        <p>The rubric ranks answers well. When A and B are two <i>different questions</i>, it measures the answers, not the templates. The honest fix is a Gemini judge step — the Python scorer already supports an LLM judge when given a key; n8n does not call one yet.</p>
+      </div>
+    </div>
+
+    <p class="pull reveal">Live Gemini runs vary run to run, so scores are stable per answer — not per prompt. That is the trade for measuring a real model instead of a fixture.</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     18 · CLOSE
+     ============================================================ -->
+<section class="slide slide--title" data-title="Links">
+  <div class="slide-inner">
+    <div class="title-mark reveal">That is the whole build</div>
+
+    <div class="title-main reveal">
+      <h1>Everything is <em>linked</em>.</h1>
+    </div>
+
+    <p class="title-sub reveal">Start with the repo, open the workflow, then run the page against your own prompts.</p>
+
+    <div class="link-grid reveal" style="max-width:980px">
+      <a class="link-card" href="https://github.com/Needless64/prompt-evaluation-workflow" target="_blank" rel="noopener">
+        <span class="lc-label">Code</span><span class="lc-title">Repository</span>
+        <span class="lc-desc">Source, workflow export, tests and notes.</span>
+      </a>
+      <a class="link-card" href="https://needless64.app.n8n.cloud/workflow/xx8ywABfI3Iph5Qe" target="_blank" rel="noopener">
+        <span class="lc-label">Runtime</span><span class="lc-title">n8n workflow</span>
+        <span class="lc-desc">23 nodes, ready to publish.</span>
+      </a>
+      <a class="link-card" href="../frontend/index.html" target="_blank" rel="noopener">
+        <span class="lc-label">Demo</span><span class="lc-title">Try the prompts</span>
+        <span class="lc-desc">Two tabs, A/B panels, live scorecards.</span>
+      </a>
+      <a class="link-card" href="https://github.com/Needless64/prompt-evaluation-workflow/blob/main/NOTES.md" target="_blank" rel="noopener">
+        <span class="lc-label">Docs</span><span class="lc-title">Implementation notes</span>
+        <span class="lc-desc">Requirement map, setup, verification.</span>
+      </a>
+    </div>
+
+    <div class="title-meta reveal">
+      <span>AUTO-052</span><span>deadline 13 Dec 2026</span><span>mock-first</span><span>no secrets committed</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+/* ============================================================
+   SLIDE PRESENTATION CONTROLLER
+   - keyboard (arrows / space / home / end)
+   - nav dots + progress bar
+   - IntersectionObserver reveal
+   - wheel & swipe are handled by native scroll-snap
+   ============================================================ */
+class SlidePresentation {
+  constructor(){
+    this.slides = [...document.querySelectorAll('.slide')];
+    this.progress = document.getElementById('progress');
+    this.dotsWrap = document.getElementById('dots');
+    this.counter = document.getElementById('curNum');
+    this.current = 0;
+
+    document.getElementById('totalNum').textContent = String(this.slides.length).padStart(2,'0');
+    this.buildDots();
+    this.observe();
+    this.bindKeys();
+    this.bindScroll();
+    this.syncHash();
+  }
+
+  buildDots(){
+    this.slides.forEach((slide, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', slide.dataset.title || ('Slide ' + (i+1)));
+      b.title = slide.dataset.title || ('Slide ' + (i+1));
+      b.addEventListener('click', () => this.goTo(i));
+      this.dotsWrap.appendChild(b);
+    });
+    this.dots = [...this.dotsWrap.children];
+  }
+
+  observe(){
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting && entry.intersectionRatio > .55){
+          entry.target.classList.add('visible');
+          const i = this.slides.indexOf(entry.target);
+          if (i !== -1) this.setActive(i);
+        }
+      });
+    }, { threshold: [0, .55, 1] });
+    this.slides.forEach(s => io.observe(s));
+  }
+
+  setActive(i){
+    this.current = i;
+    this.dots.forEach((d, n) => d.classList.toggle('active', n === i));
+    this.counter.textContent = String(i+1).padStart(2,'0');
+    if (i > 0) document.getElementById('hint').classList.add('hide');
+  }
+
+  goTo(i){
+    const target = Math.max(0, Math.min(this.slides.length - 1, i));
+    this.slides[target].scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+
+  bindKeys(){
+    window.addEventListener('keydown', (e) => {
+      const typing = e.target.isContentEditable ||
+                     /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+      if (typing) return;
+      switch(e.key){
+        case 'ArrowDown': case 'ArrowRight': case 'PageDown': case ' ':
+          e.preventDefault(); this.goTo(this.current + 1); break;
+        case 'ArrowUp': case 'ArrowLeft': case 'PageUp':
+          e.preventDefault(); this.goTo(this.current - 1); break;
+        case 'Home': e.preventDefault(); this.goTo(0); break;
+        case 'End': e.preventDefault(); this.goTo(this.slides.length - 1); break;
+      }
+    });
+  }
+
+  bindScroll(){
+    let raf = null;
+    const update = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? (window.scrollY / max) * 100 : 0;
+      this.progress.style.width = pct.toFixed(2) + '%';
+      raf = null;
+    };
+    window.addEventListener('scroll', () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    }, { passive:true });
+    update();
+  }
+
+  // deep links: #3 jumps to slide 3
+  syncHash(){
+    if (/^#\d+$/.test(location.hash)){
+      const i = parseInt(location.hash.slice(1), 10) - 1;
+      if (i >= 0 && i < this.slides.length) this.goTo(i);
+    }
+  }
+}
+
+/* ============================================================
+   COPY-TO-CLIPBOARD for command / JSON blocks
+   ============================================================ */
+function initCopyButtons(){
+  document.querySelectorAll('.code-wrap').forEach(wrap => {
+    const btn = wrap.querySelector('.copy');
+    const code = wrap.querySelector('.code');
+    if (!btn || !code) return;
+    btn.addEventListener('click', async () => {
+      const text = code.innerText;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'copied';
+        btn.classList.add('done');
+      } catch {
+        // clipboard blocked (file:// or permissions) — fall back to selecting
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const sel = window.getSelection();
+        sel.removeAllRanges(); sel.addRange(range);
+        btn.textContent = 'selected';
+      }
+      setTimeout(() => { btn.textContent = 'copy'; btn.classList.remove('done'); }, 1600);
+    });
+  });
+}
+
+/* ============================================================
+   RUBRIC CALCULATOR — mirrors src/scorer.py
+   total = 4 × Σ(weight × criterion), criteria continuous 0–5
+   ============================================================ */
+function initCalculator(){
+  const card = document.getElementById('calcCard');
+  if (!card) return;
+  const sliders = [...card.querySelectorAll('input[type=range]')];
+  const totalEl = document.getElementById('calcTotal');
+  const breakdownEl = document.getElementById('calcBreakdown');
+  const verdictEl = document.getElementById('calcVerdict');
+  const resetBtn = document.getElementById('calcReset');
+  const defaults = sliders.map(s => s.value);
+
+  const paintTrack = (s) => {
+    const pct = (s.value / s.max) * 100;
+    s.style.setProperty('--fill', pct + '%');
+  };
+
+  const update = () => {
+    let weighted = 0;
+    const parts = [];
+    sliders.forEach(s => {
+      const v = parseFloat(s.value);
+      const w = parseFloat(s.dataset.w);
+      const out = s.parentElement.querySelector('output');
+      out.textContent = v.toFixed(2);
+      weighted += w * v;
+      parts.push((w * v).toFixed(2));
+      paintTrack(s);
+    });
+    const total = 4 * weighted;           // scaled so the ceiling is 20
+    totalEl.textContent = total.toFixed(2);
+    breakdownEl.textContent = `4 × (${parts.join(' + ')})`;
+    if (total >= 19.2)      verdictEl.textContent = 'beats prompt-b in execution #32 · winner';
+    else if (total >= 17.6) verdictEl.textContent = 'between the two #32 scorecards';
+    else                    verdictEl.textContent = 'below prompt-a in execution #32';
+  };
+
+  sliders.forEach(s => s.addEventListener('input', update));
+  resetBtn?.addEventListener('click', () => {
+    sliders.forEach((s, i) => { s.value = defaults[i]; });
+    update();
+  });
+  update();
+}
+
+/* boot */
+new SlidePresentation();
+initCopyButtons();
+initCalculator();
+</script>
+</body>
+</html>

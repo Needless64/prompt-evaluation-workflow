@@ -6,6 +6,8 @@ __pycache__/
 htmlcov/
 logs/*.jsonl
 results/*.csv
+dist/
+.wrangler/
 benchmark/report_*.md
 export/*.zip
 
