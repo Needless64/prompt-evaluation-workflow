@@ -320,4 +320,4 @@ unreachable the page scores in-browser with the same rubric so the demo still ru
 - [x] **Implementation notes** (approach, tools, key features) — this file, plus `PRD.md` and `CRITIQUE.md`
 - [x] **Exported workflow with setup notes** — `n8n-workflow.json` + §9
 - [x] **Fixed inputs × two prompts with rubric scores recorded** — §2.1, §2.2, §7
-- [ ] **PowerPoint presentation (PPT/PPTX)** — generated from `build_ppt.py` into `presentation/`
+- [x] **PowerPoint presentation (PPT/PPTX)** — `presentation/AUTO-052_Prompt_Evaluation_Workflow.pptx`, regenerate with `python build_ppt.py`
