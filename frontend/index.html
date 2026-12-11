@@ -92,6 +92,20 @@ textarea{min-height:130px;resize:vertical}
 .entry .meta{color:var(--muted);font-family:'VT323',monospace;font-size:11px}
 .entry .ok{color:var(--ok)}.entry .bad{color:var(--bad)}.entry .invalid{color:var(--accent)}
 
+.modes{display:flex;border:1px solid var(--line);margin-bottom:20px}
+.mode-btn{flex:1;background:transparent;color:var(--muted);border:0;border-right:1px solid var(--line);padding:12px 16px;font-family:'VT323',monospace;font-size:18px;letter-spacing:0.04em;text-transform:uppercase;cursor:pointer}
+.mode-btn:last-child{border-right:0}
+.mode-btn:hover:not(:disabled){background:transparent;color:var(--ink)}
+.mode-btn.active{background:var(--accent);color:#090a0b;border-color:var(--accent)}
+[data-mode="n8n"] .only-python{display:none !important}
+[data-mode="python"] .only-n8n{display:none !important}
+#panelN8n,#panelPython{margin-bottom:20px}
+
+.dataset{margin-top:20px}
+.dataset .output{color:var(--ink)}
+.dataset .ok{color:var(--ok)}.dataset .bad{color:var(--bad)}.dataset .invalid{color:var(--accent)}
+.dataset .ds-line{margin-bottom:4px}
+
 .empty{color:var(--muted);font-style:italic;text-align:center;padding:20px}
 .hidden{display:none}
 .raw-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin:6px 0 2px 0}
@@ -99,20 +113,38 @@ textarea{min-height:130px;resize:vertical}
 .rubric{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 </style>
 </head>
-<body>
+<body data-mode="n8n">
 <div class="wrap">
   <div class="header">
     <div>
       <h1>PROMPT EVAL<span class="hl-accent" style="font-weight:400;font-size:18px;margin-left:6px">AUTO-052</span></h1>
-      <p class="subtitle">Run two prompts side by side, score both with a rubric, pick a winner.</p>
+      <p class="subtitle">Score prompts with the rubric &mdash; pick the n8n workflow or the local Python prototype.</p>
     </div>
     <div class="status-wrap">
       <div class="dot offline" id="dot"></div>
-      <span class="status-text" id="status">webhook unreachable &mdash; local mode</span>
+      <span class="status-text" id="status">not called yet</span>
     </div>
   </div>
 
-  <div class="panel">
+  <div class="modes" role="tablist" aria-label="Backend">
+    <button type="button" class="mode-btn active" id="modeN8n" role="tab" aria-selected="true">WITH n8n</button>
+    <button type="button" class="mode-btn" id="modePython" role="tab" aria-selected="false">WITH PYTHON</button>
+  </div>
+
+  <section class="panel only-n8n" id="panelN8n">
+    <h3>n8n webhook</h3>
+    <div class="field">
+      <label for="webhookEndpoint">Endpoint</label>
+      <input type="text" id="webhookEndpoint" value="https://needless64.app.n8n.cloud/webhook/prompt-eval" spellcheck="false">
+    </div>
+    <p class="subtitle" style="margin:0 0 12px 0;font-size:11px">Both prompts travel in one request. The workflow splits them, runs the model on A then B, scores each answer, and returns <code>{ winner, totals, results }</code>. Production URL needs the workflow published; a test URL only answers while &ldquo;Listen for test event&rdquo; is open.</p>
+    <div class="field" style="display:flex;align-items:center;gap:10px;margin-bottom:0">
+      <input type="checkbox" id="n8nRealAI" checked>
+      <label for="n8nRealAI" style="margin:0">Run Gemini (needs a Google Gemini credential on <code>Google Gemini Chat Model</code>) &mdash; untick for n8n mock</label>
+    </div>
+  </section>
+
+  <section class="panel only-python" id="panelPython">
     <div class="field">
       <label for="modelName">Gemini model</label>
       <input type="text" id="modelName" value="gemini-2.5-flash" placeholder="e.g. gemini-2.5-flash">
@@ -125,7 +157,8 @@ textarea{min-height:130px;resize:vertical}
       <input type="checkbox" id="useRealAI">
       <label for="useRealAI" style="margin:0">Use real AI (Gemini Flash) &mdash; sends to Google API</label>
     </div>
-  </div>
+    <p class="subtitle" style="margin:0;font-size:11px">Local mode talks to <code>127.0.0.1:8765/webhook</code> &mdash; start it with <code>python -m src.webhook</code>; otherwise the page falls back to the in-browser mock.</p>
+  </section>
 
   <div class="fields">
     <div class="panel">
@@ -146,8 +179,14 @@ textarea{min-height:130px;resize:vertical}
 
   <div class="actions">
     <button type="button" id="btnRun" class="focus-visible" disabled>EVALUATE BOTH</button>
+    <button type="button" id="btnMock" class="focus-visible only-python" style="background:transparent;color:var(--accent);border-color:var(--accent)">RUN MOCK DATASET</button>
     <button type="button" id="btnClear" class="focus-visible" style="background:transparent;color:var(--ink);border-color:var(--line)">CLEAR</button>
   </div>
+
+  <section class="panel dataset only-python" id="datasetSummary" hidden>
+    <h3>Mock dataset run</h3>
+    <div class="output" id="dsStats"></div>
+  </section>
 
   <div class="compare">
     <div class="result">
@@ -170,12 +209,18 @@ textarea{min-height:130px;resize:vertical}
       <div class="rubric" id="rubB" hidden></div>
       <div class="total" id="totB" hidden><span class="lbl">weighted total / 20</span> <span id="valB"></span></div>
     </div>
-    <div class="winner hidden" id="winner">
+    <div class="winner" id="winner" hidden>
       <h3>Winner</h3>
       <div class="who" id="who">—</div>
       <div class="why" id="why"></div>
     </div>
   </div>
+
+  <section class="panel only-n8n" id="n8nResponse">
+    <h3>n8n response</h3>
+    <div class="raw-label">HTTP status &amp; body</div>
+    <div class="output-container" style="min-height:120px"><div class="output" id="whOut">No request sent yet.</div></div>
+  </section>
 
   <section class="panel log">
     <h3>Run log</h3>
@@ -184,10 +229,27 @@ textarea{min-height:130px;resize:vertical}
 </div>
 
 <script>
-const WEBHOOK_URL = 'http://127.0.0.1:8765/webhook';
+const N8N_WEBHOOK = 'https://needless64.app.n8n.cloud/webhook/prompt-eval';
+const PYTHON_WEBHOOK = 'http://127.0.0.1:8765/webhook';
+
+let mode = 'n8n';
+const modeN8n = document.getElementById('modeN8n');
+const modePython = document.getElementById('modePython');
+
+
+// Mirrors data/samples.json — the fixed synthetic dataset.
+// Inlined so the page works when opened straight from disk (file:// blocks fetch).
+const MOCK_EVENTS = [
+  {id:'evt-valid',     kind:'valid',   input_text:'Explain how a bounded retry works in an HTTP client.', prompt_id:'prompt-a'},
+  {id:'evt-valid-b',   kind:'valid',   input_text:'Explain how a bounded retry works in an HTTP client.', prompt_id:'prompt-b'},
+  {id:'evt-invalid',   kind:'invalid', input_text:null, prompt_id:'prompt-a'},
+  {id:'evt-failure',   kind:'failure', input_text:'trigger simulated connector failure', prompt_id:'prompt-a'},
+  {id:'evt-repeat',    kind:'repeat',  input_text:'Explain how a bounded retry works in an HTTP client.', prompt_id:'prompt-a'}
+];
 const dot = document.getElementById('dot');
 const status = document.getElementById('status');
 const btnRun = document.getElementById('btnRun');
+const btnMock = document.getElementById('btnMock');
 const btnClear = document.getElementById('btnClear');
 const inputA = document.getElementById('inputA');
 const inputB = document.getElementById('inputB');
@@ -195,22 +257,36 @@ const apiKey = document.getElementById('apiKey');
 const modelName = document.getElementById('modelName');
 const useRealAI = document.getElementById('useRealAI');
 const entries = document.getElementById('entries');
+const webhookEndpoint = document.getElementById('webhookEndpoint');
+const whOut = document.getElementById('whOut');
 
 let webhookOnline = false;
 
-// ---- webhook health check ----
-async function probeWebhook(){
-  try{
-    const res = await fetch(WEBHOOK_URL, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'__probe__',kind:'valid',input_text:'probe',prompt_id:'prompt-a'}),signal:AbortSignal.timeout(700)});
-    webhookOnline = res.ok;
-  }catch(e){
-    webhookOnline = false;
-  }
-  dot.className = 'dot ' + (webhookOnline ? 'online' : 'offline');
-  status.textContent = webhookOnline ? 'webhook online &mdash; POST /webhook' : 'webhook unreachable &mdash; local mode';
+function endpoint(){
+  return mode === 'n8n'
+    ? ((webhookEndpoint.value || '').trim() || N8N_WEBHOOK)
+    : PYTHON_WEBHOOK;
 }
-probeWebhook();
-setInterval(probeWebhook, 5000);
+function setStatus(online, text){
+  dot.className = 'dot ' + (online ? 'online' : 'offline');
+  status.textContent = text;
+}
+
+// ---- view switch: n8n backend vs local python backend ----
+function setMode(next){
+  mode = next;
+  document.body.dataset.mode = next;
+  modeN8n.classList.toggle('active', next === 'n8n');
+  modePython.classList.toggle('active', next === 'python');
+  modeN8n.setAttribute('aria-selected', String(next === 'n8n'));
+  modePython.setAttribute('aria-selected', String(next === 'python'));
+  if(next === 'n8n') document.getElementById('datasetSummary').hidden = true;
+  webhookOnline = false;
+  setStatus(false, next === 'n8n' ? 'n8n webhook — not called yet' : 'python webhook (127.0.0.1:8765) — not called yet');
+  checkEnabled();
+}
+modeN8n.addEventListener('click', ()=>setMode('n8n'));
+modePython.addEventListener('click', ()=>setMode('python'));
 
 // enable evaluate only when both fields filled
 function checkEnabled(){
@@ -219,36 +295,66 @@ function checkEnabled(){
 [inputA, inputB].forEach(el=>el.addEventListener('input', checkEnabled));
 
 // ---- deterministic local scorer (mirrors src/scorer.py) ----
-function hashCode(s){
-  let h=0;
-  for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0;}
-  return h;
-}
-function localScore(text, pid){
-  const seed = pid + ':' + text + ':' + text;
-  const h = Math.abs(hashCode(seed));
-  const bucket = (n) => (Math.floor(h / Math.pow(16,n)) % 16) % 6;
-  const rel = bucket(0), acc = bucket(1), conc = bucket(2), fmt = bucket(3);
-  const w = {relevance:0.3, accuracy:0.4, conciseness:0.2, format_compliance:0.1};
-  const total = Math.round((rel*w.relevance + acc*w.accuracy + conc*w.conciseness + fmt*w.format_compliance)*100)/100;
+const STOP_WORDS = ['the','a','an','and','or','but','if','then','else','when','at','from','by','for','with','about','into','through','during','before','after','above','below','to','of','in','is','are','was','were','be','been','being','have','has','had','having','do','does','did','doing','i','you','he','she','it','we','they','what','which','who','whom','this','that','these','those','am','can','could','should','would','may','might','must','shall'];
+const contentWords = (text) => new Set(((text||'').toLowerCase().match(/[a-z0-9']+/g)||[]).filter(w => !STOP_WORDS.includes(w)));
+const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function localScore(answer, question){
+  const out = (answer||'').trim();
+  const words = (out.match(/\S+/g)||[]).length;
+  const inT = contentWords(question), outT = contentWords(out);
+  const shared = [...outT].filter(w => inT.has(w));
+  const coverage = inT.size ? shared.length / inT.size : 0;
+  const inLen = (question.match(/\S+/g)||[]).length;
+
+  const relevance = inT.size === 0 ? 3 : 5 * Math.min(1, coverage / 0.8);
+  const minWords = clampNum(inLen * 3, 12, 40);
+  const maxWords = clampNum(inLen * 20, 60, 200);
+  let conciseness;
+  if(words < minWords) conciseness = 5 * (0.4 + 0.6 * words / minWords);
+  else if(words <= maxWords) conciseness = 5;
+  else conciseness = 5 * clampNum(1 - (words - maxWords) / maxWords, 0.2, 1);
+
+  const low = out.toLowerCase();
+  const hedge = ["i don't know",'i cannot','unsure','not sure','as an ai'].some(p => low.includes(p));
+  const meta = ['the user is asking','the user wants','i need to understand','here are a few possibilities'].some(p => low.includes(p));
+  let accuracy = 2.5 + 2 * coverage;
+  if(words >= 12 && words <= 200) accuracy += 0.5;
+  if(hedge) accuracy -= 1.5;
+  if(meta) accuracy -= 1.5;
+  accuracy = clampNum(accuracy, 0, 5);
+
+  const structure = [
+    /^\s*[-*\u2022]|\d+\.\s/m.test(out),
+    /^[A-Z][A-Za-z ]{3,}:\s*$/m.test(out),
+    out.split('\n\n').length >= 2,
+    /\d+\.\s/.test(out)
+  ].filter(Boolean).length;
+  const format = Math.min(5, structure + 1);
+
+  const totalRaw = 4 * (relevance*0.3 + accuracy*0.4 + conciseness*0.2 + format*0.1);
   return {
-    criteria:{relevance:rel,accuracy:acc,conciseness:conc,format_compliance:fmt},
-    total:total,
+    criteria:{relevance:Math.round(relevance*100)/100,accuracy:Math.round(accuracy*100)/100,conciseness:Math.round(conciseness*100)/100,format_compliance:format},
+    total:Math.round(totalRaw*100)/100,
+    total_raw:totalRaw,
     max_total:20,
     breakdown:{
-      relevance:'mock heuristic',
-      accuracy:'mock heuristic',
-      conciseness:'mock heuristic',
-      format_compliance:'mock heuristic'
+      relevance: shared.length + ' of ' + inT.size + ' question terms covered',
+      accuracy: coverage.toFixed(2) + ' grounding' + (meta?', penalised for meta-commentary':'') + (hedge?', penalised for hedging':''),
+      conciseness: words + ' words (target ' + minWords + '-' + maxWords + ')',
+      format_compliance: 'structure detected: ' + (structure ? structure + ' pattern(s)' : 'none')
     }
   };
 }
-function localRun(text, pid){
+function localRun(text, pid, kind){
+  if(kind === 'failure' || (text && String(text).trim().toLowerCase().startsWith('trigger simulated connector failure'))){
+    return {status:'failed',error_code:'SIMULATED_CONNECTOR_FAILURE',score:null,attempts:4,latency_ms:120,raw:'[mock-llm] connector failed after 4 bounded attempts'};
+  }
   if(!text || !text.trim()){
     return {status:'invalid',error_code:'EMPTY_INPUT',score:null,attempts:0,latency_ms:0,raw:'[mock] empty input'};
   }
-  const score = localScore(text, pid);
   const raw = '[mock-llm] response to: ' + text.slice(0,60) + (text.length>60?'...':'') + '\nprompt_used: '+pid+'\nstatus: ok\n';
+  // score the generated answer against the question, not the question against itself
+  const score = localScore(raw, text);
   return {status:'ok',score:score,attempts:1,latency_ms:50,raw:raw};
 }
 
@@ -337,13 +443,33 @@ function showWinner(totalA, totalB, scoreA, scoreB){
   }
 }
 
-// ---- submit ----
-async function runEval(){
-  const a = inputA.value.trim();
-  const b = inputB.value.trim();
-  const realAI = useRealAI.checked && apiKey.value.trim();
-  btnRun.disabled = true;
-  btnRun.textContent = 'RUNNING&hellip;';
+// ---- transport: webhook when reachable, otherwise local mock ----
+async function callOne(evt, realAI){
+  const payload = {
+    id: evt.id, kind: evt.kind || 'valid', input_text: evt.input_text,
+    prompt_id: evt.prompt_id, model: modelName.value.trim()
+  };
+  if(realAI){ payload.api_key = apiKey.value.trim(); payload.use_real_ai = true; }
+  try{
+    const res = await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const json = await res.json();
+    webhookOnline = true;
+    setStatus(true, 'webhook online &mdash; POST ' + (new URL(endpoint()).pathname));
+    return {run_id:json.run_id,status:json.status,prompt_id:json.prompt_id,model:json.model,score:json.score,attempts:json.attempts,latency_ms:json.latency_ms,error_code:json.error_code,raw:json.raw};
+  }catch(e){
+    webhookOnline = false;
+    setStatus(false, 'webhook unreachable &mdash; local mock');
+    // fall through to local
+  }
+  const lr = localRun(evt.input_text, evt.prompt_id, evt.kind);
+  lr.model = 'mock';
+  lr.prompt_id = evt.prompt_id;
+  lr.run_id = 'local-' + evt.id + '-' + Date.now();
+  return lr;
+}
+
+// ---- shared result reset ----
+function resetResults(){
   document.getElementById('winner').hidden = true;
   // clear previous outputs so stale data never lingers
   ['A','B'].forEach(side=>{
@@ -357,26 +483,21 @@ async function runEval(){
     document.getElementById('h'+side).textContent=side.toUpperCase()+' &mdash; evaluating...';
     document.getElementById('meta'+side).textContent='&mdash;';
   });
+}
 
-  const callOne = async (label, text, pid) => {
-    const payload = {id:'evt-ui-'+Date.now()+'-'+label,kind:'valid',input_text:text,prompt_id:pid,model:modelName.value.trim()};
-    if(realAI){ payload.api_key = apiKey.value.trim(); payload.use_real_ai = true; }
-    if(webhookOnline){
-      try{
-        const res = await fetch(WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-        const json = await res.json();
-        return {run_id:json.run_id,status:json.status,prompt_id:json.prompt_id,model:json.model,score:json.score,attempts:json.attempts,latency_ms:json.latency_ms,error_code:json.error_code,raw:json.raw};
-      }catch(e){
-        // fall through to local
-      }
-    }
-    const lr = localRun(text, pid);
-    lr.model = 'mock';
-    lr.run_id = 'local-'+label+'-'+Date.now();
-    return lr;
-  };
+// ---- python: two calls to the local webhook ----
+async function runEvalLocal(){
+  const a = inputA.value.trim();
+  const b = inputB.value.trim();
+  const realAI = useRealAI.checked && apiKey.value.trim();
+  btnRun.disabled = true;
+  btnRun.textContent = 'RUNNING&hellip;';
+  resetResults();
 
-  const [ra, rb] = await Promise.all([callOne('A',a,'prompt-a'), callOne('B',b,'prompt-b')]);
+  const [ra, rb] = await Promise.all([
+    callOne({id:'evt-ui-'+Date.now()+'-A',kind:'valid',input_text:a,prompt_id:'prompt-a'}, realAI),
+    callOne({id:'evt-ui-'+Date.now()+'-B',kind:'valid',input_text:b,prompt_id:'prompt-b'}, realAI)
+  ]);
   const ta = renderResult('A', ra);
   const tb = renderResult('B', rb);
   showWinner(ta, tb, ra.score, rb.score);
@@ -384,19 +505,115 @@ async function runEval(){
   btnRun.textContent = 'EVALUATE BOTH';
 }
 
+// ---- n8n: one request carries both prompts ----
+async function runEvalN8n(){
+  const a = inputA.value.trim();
+  const b = inputB.value.trim();
+  const url = endpoint();
+  btnRun.disabled = true;
+  btnRun.textContent = 'RUNNING&hellip;';
+  resetResults();
+  whOut.textContent = 'POST ' + url + ' …';
+
+  try{
+    const res = await fetch(url, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        id:'evt-pair-'+Date.now(), prompt_a:a, prompt_b:b,
+        model: modelName.value.trim(),
+        use_real_ai: document.getElementById('n8nRealAI').checked
+      })
+    });
+    const raw = await res.text();
+    let body = raw;
+    try{ body = JSON.parse(raw); }catch(e){}
+    whOut.textContent = 'HTTP ' + res.status + '\n\n' + (typeof body === 'string' ? body : JSON.stringify(body, null, 2));
+    webhookOnline = res.ok;
+    setStatus(res.ok, res.ok ? 'n8n responded — HTTP ' + res.status : 'n8n error — HTTP ' + res.status);
+    if(typeof body !== 'object' || !res.ok) throw new Error('HTTP ' + res.status);
+
+    const results = body.results || [];
+    const ra = results.find(r => r.prompt_id === 'prompt-a') || {status:'failed',error_code:'NO_RESULT_A',raw:null};
+    const rb = results.find(r => r.prompt_id === 'prompt-b') || {status:'failed',error_code:'NO_RESULT_B',raw:null};
+    const ta = renderResult('A', ra);
+    const tb = renderResult('B', rb);
+    showWinner(ta, tb, ra.score || null, rb.score || null);
+  }catch(err){
+    webhookOnline = false;
+    setStatus(false, 'n8n webhook failed');
+    whOut.textContent = 'request failed: ' + err.message + '\n\nCheck the endpoint URL, CORS, and that the workflow is published (a test URL only answers while "Listen for test event" is open).';
+  }
+
+  btnRun.textContent = 'EVALUATE BOTH';
+  btnRun.disabled = !(a && b);
+}
+
+async function runEval(){
+  return mode === 'n8n' ? runEvalN8n() : runEvalLocal();
+}
+
+// ---- click to run the fixed mock dataset ----
+async function runMockDataset(){
+  const realAI = useRealAI.checked && apiKey.value.trim();
+  btnRun.disabled = true;
+  btnMock.disabled = true;
+  btnMock.textContent = 'DATASET RUNNING…';
+  entries.innerHTML = '';
+  document.getElementById('winner').hidden = true;
+
+  const runs = [];
+  for(const evt of MOCK_EVENTS){
+    const run = await callOne(evt, realAI);
+    runs.push({evt, run});
+    addLogEntry(evt.id, run);
+  }
+
+  const count = s => runs.filter(r => r.run.status === s).length;
+  const totals = pid => runs.filter(r => r.evt.prompt_id === pid && r.run.score).map(r => r.run.score.total);
+  const mean = xs => xs.length ? Math.round(xs.reduce((p,c)=>p+c,0)/xs.length*100)/100 : null;
+  const meanA = mean(totals('prompt-a'));
+  const meanB = mean(totals('prompt-b'));
+
+  const first = runs.find(r => r.evt.id === 'evt-valid');
+  const repeat = runs.find(r => r.evt.id === 'evt-repeat');
+  const deterministic = first && repeat && first.run.status === 'ok' && repeat.run.status === 'ok'
+    && first.run.score.total === repeat.run.score.total;
+  const failure = runs.find(r => r.evt.id === 'evt-failure');
+  const invalid = runs.find(r => r.evt.id === 'evt-invalid');
+
+  document.getElementById('dsStats').innerHTML = `
+    <div class="ds-line">source: <b>data/samples.json</b> &middot; ${MOCK_EVENTS.length} fixed events &middot; mode: ${realAI ? 'real AI' : 'mock'} &middot; path: ${webhookOnline ? 'webhook' : 'in-browser mock'}</div>
+    <div class="ds-line">outcomes: <span class="ok">ok ${count('ok')}</span> &middot; <span class="invalid">invalid ${count('invalid')}</span> &middot; <span class="bad">failed ${count('failed')}</span></div>
+    <div class="ds-line">mean score &mdash; A: ${meanA === null ? 'n/a' : meanA + '/20'} (n=${totals('prompt-a').length}) &middot; B: ${meanB === null ? 'n/a' : meanB + '/20'} (n=${totals('prompt-b').length})</div>
+    <div class="ds-line">reject path: ${invalid && invalid.run.error_code ? invalid.run.error_code : 'not exercised'}</div>
+    <div class="ds-line">failure path: ${failure && failure.run.error_code ? failure.run.error_code + ' after ' + failure.run.attempts + ' attempts' : 'not exercised'}</div>
+    <div class="ds-line">repeat determinism: ${deterministic ? '<span class="ok">identical score on repeat ✓</span>' : '<span class="bad">differs</span>'}</div>
+  `;
+  document.getElementById('datasetSummary').hidden = false;
+
+  btnMock.textContent = 'RUN MOCK DATASET';
+  btnMock.disabled = false;
+  checkEnabled();
+}
+
 btnRun.addEventListener('click', runEval);
+btnMock.addEventListener('click', runMockDataset);
 btnClear.addEventListener('click', ()=>{
   inputA.value=''; inputB.value='';
+  whOut.textContent='No request sent yet.';
   document.getElementById('outAContainer').hidden=true; document.getElementById('outBContainer').hidden=true;
   document.getElementById('rawLabelA').hidden=true; document.getElementById('rawLabelB').hidden=true;
   document.getElementById('rubA').hidden=true; document.getElementById('rubB').hidden=true;
   document.getElementById('totA').hidden=true; document.getElementById('totB').hidden=true;
   document.getElementById('winner').hidden=true;
+  document.getElementById('datasetSummary').hidden=true;
+  entries.innerHTML='';
   checkEnabled();
 });
 inputA.addEventListener('keydown',(e)=>{if(e.ctrlKey&&e.key==='Enter')runEval();});
 inputB.addEventListener('keydown',(e)=>{if(e.ctrlKey&&e.key==='Enter')runEval();});
-checkEnabled();
+setMode('n8n');
 </script>
 </body>
 </html>

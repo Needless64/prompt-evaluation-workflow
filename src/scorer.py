@@ -1,13 +1,14 @@
-"""Rubric scorer: real content-based evaluation of model output.
+"""Rubric scorer: content-based evaluation of model output.
 
 Scores 0-5 per criterion (relevance, accuracy, conciseness, format_compliance),
-weighted total / 20. Replaces the old hash trick — scores now derive from the
-actual model output text.
+weighted total out of 20. Criteria are continuous: integer-only components made
+unrelated answers collapse onto identical totals.
 
 Criteria:
-- relevance: output addresses the input (keyword overlap + semantic tokens)
-- accuracy: factual soundness — heuristic by default, LLM-as-judge when api_key given
-- conciseness: output length appropriate to input complexity
+- relevance: share of the question's content words the answer covers
+- accuracy: grounding + adequate length, minus hedging and meta-commentary
+  (LLM-as-judge when api_key is given)
+- conciseness: answer length against a band sized to the question
 - format_compliance: structure detected (bullets, paragraphs, sections)
 """
 from __future__ import annotations
@@ -15,10 +16,30 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "if", "then", "else", "when",
+    "at", "from", "by", "for", "with", "about", "into", "through", "during",
+    "before", "after", "above", "below", "to", "of", "in", "is", "are", "was",
+    "were", "be", "been", "being", "have", "has", "had", "having", "do", "does",
+    "did", "doing", "i", "you", "he", "she", "it", "we", "they", "what", "which",
+    "who", "whom", "this", "that", "these", "those", "am", "can", "could",
+    "should", "would", "may", "might", "must", "shall",
+}
+
+HEDGES = ["i don't know", "i cannot", "unsure", "not sure", "as an ai"]
+META = [
+    "the user is asking", "the user wants", "i need to understand",
+    "to provide a structured", "here are a few possibilities",
+    "could you clarify", "what specific aspect",
+]
+DEFAULT_WEIGHTS = {
+    "relevance": 0.3, "accuracy": 0.4, "conciseness": 0.2, "format_compliance": 0.1,
+}
+
 
 @dataclass
 class RubricScore:
-    criteria: dict[str, int]
+    criteria: dict[str, float]
     total: float
     max_total: float
     breakdown: dict[str, str]  # human-readable why per criterion
@@ -28,16 +49,12 @@ def _tokenize(text: str) -> set[str]:
     return set(re.findall(r"[a-zA-Z0-9']+", text.lower()))
 
 
-def _stopwords() -> set[str]:
-    return {
-        "the", "a", "an", "and", "or", "but", "if", "then", "else", "when",
-        "at", "from", "by", "for", "with", "about", "into", "through", "during",
-        "before", "after", "above", "below", "to", "of", "in", "is", "are", "was",
-        "were", "be", "been", "being", "have", "has", "had", "having", "do", "does",
-        "did", "doing", "i", "you", "he", "she", "it", "we", "they", "what", "which",
-        "who", "whom", "this", "that", "these", "those", "am", "is", "are", "was",
-        "were", "can", "could", "should", "would", "may", "might", "must", "shall",
-    }
+def _content_words(text: str) -> set[str]:
+    return _tokenize(text) - STOPWORDS
+
+
+def _clamp(value: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, value))
 
 
 def score(
@@ -47,7 +64,7 @@ def score(
     rubric: dict,
     api_key: str | None = None,
 ) -> RubricScore:
-    """Score a model output against the rubric using real content analysis.
+    """Score a model output against the rubric using content analysis.
 
     Same inputs -> same scores (deterministic heuristics). Accuracy falls back
     to heuristic when no API key; LLM-as-judge when api_key provided.
@@ -66,53 +83,58 @@ def score(
         )
 
     out_clean = output.strip()
-    out_tokens = _tokenize(out_clean) - _stopwords()
-    in_tokens = _tokenize(input_text) - _stopwords()
+    out_words = _content_words(out_clean)
+    in_words = _content_words(input_text)
+    shared = out_words & in_words
+    coverage = len(shared) / len(in_words) if in_words else 0.0
 
-    # ---- relevance: keyword overlap between input and output ----
-    if in_tokens:
-        overlap = len(out_tokens & in_tokens) / max(len(in_tokens), 1)
-        relevance = min(5, int(round(overlap * 5)))
+    out_len = len(out_clean.split())
+    in_len = len(input_text.split())
+
+    # ---- relevance: how much of the question's content the answer covers ----
+    relevance = 3.0 if not in_words else 5.0 * min(1.0, coverage / 0.8)
+    breakdown["relevance"] = f"{len(shared)} of {len(in_words)} question terms covered"
+
+    # ---- conciseness: length against a band sized to the question ----
+    # A raw answer/question ratio punished every real answer to a short
+    # question; the band keeps short questions from forcing a 1/5.
+    min_words = _clamp(in_len * 3, 12, 40)
+    max_words = _clamp(in_len * 20, 60, 200)
+    if out_len < min_words:
+        conciseness = 5.0 * (0.4 + 0.6 * out_len / min_words)
+    elif out_len <= max_words:
+        conciseness = 5.0
     else:
-        relevance = 3
-    breakdown["relevance"] = (
-        f"{len(out_tokens & in_tokens)} shared content words with input"
+        conciseness = 5.0 * _clamp(1.0 - (out_len - max_words) / max_words, 0.2, 1.0)
+    breakdown["conciseness"] = (
+        f"{out_len} words (target {int(min_words)}-{int(max_words)} "
+        f"for a {in_len}-word question)"
     )
 
-    # ---- conciseness: length appropriate to input complexity ----
-    in_len = len(input_text.split())
-    out_len = len(out_clean.split())
-    if in_len > 0:
-        ratio = out_len / in_len
-        # ideal ratio 0.5–2.0; score drops outside that band
-        if 0.5 <= ratio <= 2.0:
-            conciseness = 5
-        elif ratio < 0.5:
-            conciseness = max(1, int(round(ratio * 10)))
-        else:
-            conciseness = max(1, 5 - int(round((ratio - 2.0))))
-    else:
-        conciseness = 3
-    conciseness = min(5, max(1, conciseness))
-    breakdown["conciseness"] = f"{out_len} words vs {in_len} input words"
-
     # ---- format_compliance: structure detected in output ----
-    has_bullets = bool(re.search(r"^[\s]*[-*•]|\d+\.\s", out_clean, re.MULTILINE))
+    has_bullets = bool(re.search(r"^\s*[-*\u2022]|\d+\.\s", out_clean, re.MULTILINE))
     has_sections = bool(re.search(r"^[A-Z][A-Za-z ]{3,}:\s*$", out_clean, re.MULTILINE))
     has_paragraphs = out_clean.count("\n\n") >= 1
     has_numbered = bool(re.search(r"\d+\.\s", out_clean))
     structure_score = sum([has_bullets, has_sections, has_paragraphs, has_numbered])
-    format_compliance = min(5, structure_score + 1)  # at least 1 for plain text
-    breakdown["format_compliance"] = "structure detected: " + ", ".join(
-        [s for s, f in [
+    format_compliance = float(min(5, structure_score + 1))  # at least 1 for plain text
+    detected = [
+        name for name, found in [
             ("bullets", has_bullets), ("sections", has_sections),
-            ("paragraphs", has_paragraphs), ("numbered list", has_numbered)
-        ] if f]
-    ) or "plain text"
+            ("paragraphs", has_paragraphs), ("numbered list", has_numbered),
+        ] if found
+    ]
+    breakdown["format_compliance"] = "structure detected: " + ", ".join(detected)
 
     # ---- accuracy: heuristic by default, LLM-as-judge with API key ----
-    accuracy = _heuristic_accuracy(out_clean, input_text)
-    breakdown["accuracy"] = "heuristic plausibility check"
+    meta_hit = any(p in out_clean.lower() for p in META)
+    hedge_hit = any(p in out_clean.lower() for p in HEDGES)
+    accuracy = _heuristic_accuracy(coverage, out_len, meta_hit, hedge_hit)
+    breakdown["accuracy"] = f"{coverage:.2f} grounding"
+    if meta_hit:
+        breakdown["accuracy"] += ", penalised for meta-commentary"
+    if hedge_hit:
+        breakdown["accuracy"] += ", penalised for hedging"
     if api_key and api_key.strip():
         try:
             from ai_connector import call as ai_call
@@ -129,26 +151,29 @@ def score(
             )
             if judge.output and judge.output.strip():
                 try:
-                    accuracy = max(0, min(5, int(judge.output.strip())))
+                    accuracy = float(max(0, min(5, int(judge.output.strip()))))
                     breakdown["accuracy"] = "LLM-as-judge (Gemini)"
                 except ValueError:
                     pass  # keep heuristic
         except Exception:
             pass  # keep heuristic on judge failure
 
-    criteria: dict[str, int] = {
-        "relevance": relevance,
-        "accuracy": accuracy,
-        "conciseness": conciseness,
-        "format_compliance": format_compliance,
+    criteria: dict[str, float] = {
+        "relevance": round(relevance, 2),
+        "accuracy": round(accuracy, 2),
+        "conciseness": round(conciseness, 2),
+        "format_compliance": round(format_compliance, 2),
     }
 
-    weights = {k: float(v.get("weight", 0.25)) for k, v in criteria_cfg.items()}
+    weights = {k: float(v.get("weight", DEFAULT_WEIGHTS.get(k, 0.25))) for k, v in criteria_cfg.items()}
+    # weights sum to 1 over 0-5 criteria, scaled x4 so the total really is /20
     total = round(
-        relevance * weights.get("relevance", 0.3)
-        + accuracy * weights.get("accuracy", 0.4)
-        + conciseness * weights.get("conciseness", 0.2)
-        + format_compliance * weights.get("format_compliance", 0.1),
+        4 * (
+            relevance * weights.get("relevance", 0.3)
+            + accuracy * weights.get("accuracy", 0.4)
+            + conciseness * weights.get("conciseness", 0.2)
+            + format_compliance * weights.get("format_compliance", 0.1)
+        ),
         2,
     )
 
@@ -160,21 +185,15 @@ def score(
     )
 
 
-def _heuristic_accuracy(output: str, input_text: str) -> int:
+def _heuristic_accuracy(
+    coverage: float, out_len: int, meta_hit: bool = False, hedge_hit: bool = False
+) -> float:
     """Heuristic plausibility score 0-5 when no judge API key available."""
-    score = 3  # neutral start
-    out_lower = output.lower()
-    in_lower = input_text.lower()
-
-    # penalize obvious non-answers
-    if any(p in out_lower for p in ["i don't know", "i cannot", "unsure", "not sure"]):
-        score -= 1
-    # reward if key input terms appear in output (grounding signal)
-    in_keywords = _tokenize(in_lower) - _stopwords()
-    if in_keywords:
-        hit = len(_tokenize(out_lower) & in_keywords) / max(len(in_keywords), 1)
-        score += int(round(hit * 2))
-    # reward moderate length (too short = likely incomplete)
-    if 20 <= len(output.split()) <= 200:
-        score += 1
-    return min(5, max(0, score))
+    value = 2.5 + 2.0 * coverage
+    if 12 <= out_len <= 200:
+        value += 0.5
+    if meta_hit:
+        value -= 1.5
+    if hedge_hit:
+        value -= 1.5
+    return _clamp(value, 0.0, 5.0)
