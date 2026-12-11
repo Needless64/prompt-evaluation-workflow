@@ -6,7 +6,15 @@ __pycache__/
 htmlcov/
 logs/*.jsonl
 results/*.csv
+benchmark/report_*.md
 export/*.zip
+
+# generated or legacy local files, not part of the deliverable
+artifact.html
+workflow-sdk.ts
+session_analysis_report.md
+scorer_helper.js
+scripts/build_workflow_sdk.py
 .mcp.json
 .n8n-refs/
 .DS_Store

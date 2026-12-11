@@ -309,8 +309,6 @@ unreachable the page scores in-browser with the same rubric so the demo still ru
   when the two prompts are two different questions it measures answer quality, not prompt-template
   quality. The honest fix is a Gemini judge step (the Python scorer already supports an LLM judge
   when given a key); n8n does not yet call one.
-- **`workflow-sdk.ts`** is an older SDK representation and does not include the dual-prompt nodes or
-  the current scorer. `n8n-workflow.json` is the source of truth.
 - Gemini real-mode runs vary run to run (live model), so scores are stable per answer, not per prompt.
 
 ## 12. Submission checklist (from Task1.webp)
