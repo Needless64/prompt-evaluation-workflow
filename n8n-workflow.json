@@ -1,0 +1,1147 @@
+{
+  "name": "Prompt Evaluation Workflow (AUTO-052)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prompt-eval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c24bd0a6-5714-48b2-8135-0c879d216d7e",
+      "name": "Evaluation Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        336
+      ],
+      "webhookId": "82018753-3a0c-43ab-83c5-a836b7484ee7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "input_text",
+              "name": "input_text",
+              "value": "={{ $json.body?.input_text ?? $json.input_text ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "prompt_id",
+              "name": "prompt_id",
+              "value": "={{ $json.body?.prompt_id ?? $json.prompt_id ?? \"prompt-a\" }}",
+              "type": "string"
+            },
+            {
+              "id": "prompt_a",
+              "name": "prompt_a",
+              "value": "={{ $json.body?.prompt_a ?? $json.prompt_a ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "prompt_b",
+              "name": "prompt_b",
+              "value": "={{ $json.body?.prompt_b ?? $json.prompt_b ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "has_dual",
+              "name": "has_dual",
+              "value": "={{ ($json.body?.prompt_a ?? $json.prompt_a) !== undefined || ($json.body?.prompt_b ?? $json.prompt_b) !== undefined }}",
+              "type": "boolean"
+            },
+            {
+              "id": "use_real_ai",
+              "name": "use_real_ai",
+              "value": "={{ ['true','1','yes','on'].includes(String($json.body?.use_real_ai ?? $json.use_real_ai ?? false).trim().toLowerCase()) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "event_id",
+              "name": "event_id",
+              "value": "={{ $json.body?.id ?? $json.id ?? \"evt-\" + $now.toMillis() }}",
+              "type": "string"
+            },
+            {
+              "id": "kind",
+              "name": "kind",
+              "value": "={{ $json.body?.kind ?? $json.kind ?? \"manual\" }}",
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "name": "model",
+              "value": "={{ $json.body?.model ?? $json.model ?? \"gemini-2.5-flash\" }}",
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "name": "_source",
+              "value": "={{ $json.body ? \"webhook\" : ($json._source ?? \"dataset\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ad662f21-d74a-4ff7-b2ad-924b638d2a74",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.input_text }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "986d67ed-3917-4df3-a734-3c849dd5c08e",
+      "name": "Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rendered_prompt",
+              "name": "rendered_prompt",
+              "value": "={{ ($json.prompt_id === \"prompt-b\" ? \"You are a precise domain expert. Provide a structured, accurate answer with brief reasoning.\" : \"You are a helpful assistant. Answer the user query concisely.\") + \"\\n\\nQuery: \" + $json.input_text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c8b5525b-f3d4-4203-90e5-0078cb2eb7d9",
+      "name": "Select Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1408,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.use_real_ai }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "c263545b-7d6c-4a2e-9d26-cfe5335fed11"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "04276356-a17d-4c37-ac3a-badf41e5a68e",
+      "name": "Use Real AI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1632,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let sources = [];\ntry {\n  sources = $('Select Prompt').all().map((entry) => entry.json);\n} catch (e) {\n  sources = [];\n}\nreturn $input.all().map((entry, i) => {\n  const item = entry.json;\n  const base = sources[i] || {};\n  const hasError = item.error ? 'HTTP_ERROR' : null;\n  const candidates = item.candidates || [];\n  let text = null;\n  if (!hasError && candidates.length > 0) {\n    const parts = candidates[0].content?.parts || [];\n    text = parts.map((part) => part.text || '').join('');\n  }\n  if (!hasError && !text && typeof item.output === 'string' && item.output.trim()) {\n    text = item.output;\n  }\n  const errorCode = hasError || (text ? null : 'NO_OUTPUT_TEXT');\n  return {\n    json: {\n      ...base,\n      ...item,\n      output: text,\n      error_code: errorCode,\n      attempts: 1,\n      latency_ms: 0,\n      model: base.model || item.model || 'gemini-2.5-flash',\n    },\n  };\n});"
+      },
+      "id": "c0e3a2b2-0765-4d25-8ae4-e42ce5bbd5c0",
+      "name": "Normalize AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Scores one answer per item. Continuous 0-5 criteria so different answers\n// stop collapsing onto the same total (the old 1-5 integers did).\nconst W = { relevance: 0.3, accuracy: 0.4, conciseness: 0.2, format_compliance: 0.1 };\nconst STOP = ['the','a','an','and','or','but','if','then','else','when','at','from','by','for','with','about','into','through','during','before','after','above','below','to','of','in','is','are','was','were','be','been','being','have','has','had','having','do','does','did','doing','i','you','he','she','it','we','they','what','which','who','whom','this','that','these','those','am','can','could','should','would','may','might','must','shall'];\nconst toks = (value) => new Set(((value || '').toLowerCase().match(/[a-z0-9']+/g) || []).filter((w) => !STOP.includes(w)));\nconst clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));\n\nreturn $input.all().map((entry) => {\n  const item = entry.json;\n  const output = (item.output || '').trim();\n  const input = item.input_text || '';\n\n  if (!output) {\n    const zero = { relevance: 0, accuracy: 0, conciseness: 0, format_compliance: 0 };\n    return { json: { ...item, status: 'failed', score: item.error_code ? null : { criteria: zero, total: 0, total_raw: 0, max_total: 20, breakdown: { relevance: 'no output produced', accuracy: 'no output produced', conciseness: 'no output produced', format_compliance: 'no output produced' } } } };\n  }\n\n  const outT = toks(output);\n  const inT = toks(input);\n  const shared = [...outT].filter((w) => inT.has(w));\n  const coverage = inT.size > 0 ? shared.length / inT.size : 0;\n  const outLen = output.split(/\\s+/).filter(Boolean).length;\n  const inLen = input.split(/\\s+/).filter(Boolean).length;\n\n  // relevance: how much of the question's content the answer actually covers\n  const relevance = inT.size === 0 ? 3 : 5 * Math.min(1, coverage / 0.8);\n\n  // conciseness: length against an absolute band sized to the question, not a\n  // raw ratio (a one-line question no longer forces every real answer to 1/5)\n  const minWords = clamp(inLen * 3, 12, 40);\n  const maxWords = clamp(inLen * 20, 60, 200);\n  let conciseness;\n  if (outLen < minWords) conciseness = 5 * (0.4 + 0.6 * (outLen / minWords));\n  else if (outLen <= maxWords) conciseness = 5;\n  else conciseness = 5 * clamp(1 - (outLen - maxWords) / maxWords, 0.2, 1);\n\n  // accuracy: grounding + adequate length, minus hedging and meta-commentary\n  const low = output.toLowerCase();\n  const hedge = [\"i don't know\", 'i cannot', 'unsure', 'not sure', 'as an ai'];\n  const meta = ['the user is asking', 'the user wants', 'i need to understand', 'to provide a structured', 'here are a few possibilities', 'could you clarify', 'what specific aspect'];\n  let accuracy = 2.5 + 2 * coverage;\n  if (outLen >= 12 && outLen <= 200) accuracy += 0.5;\n  if (hedge.some((p) => low.includes(p))) accuracy -= 1.5;\n  if (meta.some((p) => low.includes(p))) accuracy -= 1.5;\n  accuracy = clamp(accuracy, 0, 5);\n\n  const hasBullets = /^\\s*[-*\\u2022]|\\d+\\.\\s/m.test(output);\n  const hasSections = /^[A-Z][A-Za-z ]{3,}:\\s*$/m.test(output);\n  const hasParagraphs = output.split('\\n\\n').length >= 2;\n  const hasNumbered = /\\d+\\.\\s/.test(output);\n  const structure = [hasBullets, hasSections, hasParagraphs, hasNumbered].filter(Boolean).length;\n  const format = Math.min(5, structure + 1);\n\n  // weights sum to 1 over 0-5 criteria, scaled x4 so the total really is /20\n  const totalRaw = 4 * (relevance * W.relevance + accuracy * W.accuracy + conciseness * W.conciseness + format * W.format_compliance);\n  const failed = Boolean(item.error_code);\n  const score = failed ? null : {\n    criteria: {\n      relevance: Math.round(relevance * 100) / 100,\n      accuracy: Math.round(accuracy * 100) / 100,\n      conciseness: Math.round(conciseness * 100) / 100,\n      format_compliance: format,\n    },\n    total: Math.round(totalRaw * 100) / 100,\n    total_raw: Math.round(totalRaw * 1000000) / 1000000,\n    max_total: 20,\n    breakdown: {\n      relevance: shared.length + ' of ' + inT.size + ' question terms covered',\n      accuracy: coverage.toFixed(2) + ' grounding' + (meta.some((p) => low.includes(p)) ? ', penalised for meta-commentary' : '') + (hedge.some((p) => low.includes(p)) ? ', penalised for hedging' : ''),\n      conciseness: outLen + ' words (target ' + minWords + '-' + maxWords + ' for a ' + inLen + '-word question)',\n      format_compliance: 'structure detected: ' + [hasBullets ? 'bullets' : '', hasSections ? 'sections' : '', hasParagraphs ? 'paragraphs' : '', hasNumbered ? 'numbered list' : ''].filter(Boolean).join(', '),\n    },\n  };\n  return { json: { ...item, status: failed ? 'failed' : 'ok', score } };\n});\n"
+      },
+      "id": "19c173e1-e21b-4329-b934-2d296fb23980",
+      "name": "Score Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((entry) => {\n  const item = entry.json;\nconst text = item.input_text || '';\nconst prompt = item.rendered_prompt || '';\nconst forcedFailure = text.indexOf('trigger simulated connector failure') === 0;\nlet attempts = 0;\nlet errorCode = null;\nwhile (attempts < 4) {\n  attempts += 1;\n  if (forcedFailure) {\n    errorCode = 'SIMULATED_CONNECTOR_FAILURE';\n    continue;\n  }\n  errorCode = null;\n  break;\n}\nif (errorCode) {\n  return { json: { ...item, output: null, error_code: errorCode, attempts, latency_ms: attempts * 50, model: 'mock' } };\n}\nconst output = '[mock-llm] response to: ' + text.slice(0, 60) + '\\n' + 'prompt_used: ' + prompt.slice(0, 40) + '...\\n' + 'status: ok\\n';\nreturn { json: { ...item, output, error_code: null, attempts, latency_ms: 50, model: 'mock' } };\n});"
+      },
+      "id": "4fd9b62d-2793-48aa-b11a-2062d2d817ce",
+      "name": "Mock LLM Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "value": "invalid",
+              "type": "string"
+            },
+            {
+              "id": "error_code",
+              "name": "error_code",
+              "value": "EMPTY_INPUT",
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "input_text is missing or blank",
+              "type": "string"
+            },
+            {
+              "id": "event_id",
+              "name": "event_id",
+              "value": "={{ $json.event_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "afd94684-1d5f-4e2d-851a-c74dc0fa51ce",
+      "name": "Build Rejection",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1920,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { event_id: $('Build Rejection').item.json.event_id, status: $('Build Rejection').item.json.status, error_code: $('Build Rejection').item.json.error_code, reason: $('Build Rejection').item.json.reason } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "77ffd792-38c3-427d-b28c-2484d92dfdce",
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2928,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "32a69f0d-2bb5-4a23-9deb-6992d343691e",
+      "name": "Respond With Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3152,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "DDgy3DWUgBLzQvNn"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.event_id }}-{{ $now.toMillis() }}",
+            "timestamp_iso": "={{ $now.toISO() }}",
+            "event_id": "={{ $json.event_id }}",
+            "kind": "={{ $json.kind }}",
+            "prompt_id": "={{ $json.prompt_id }}",
+            "model": "={{ $json.model }}",
+            "status": "={{ $json.status }}",
+            "error_code": "={{ $json.error_code }}",
+            "attempts": "={{ $json.attempts }}",
+            "latency_ms": "={{ $json.latency_ms }}",
+            "total_score": "={{ $json.score?.total ?? null }}",
+            "relevance": "={{ $json.score?.criteria?.relevance ?? null }}",
+            "accuracy": "={{ $json.score?.criteria?.accuracy ?? null }}",
+            "conciseness": "={{ $json.score?.criteria?.conciseness ?? null }}",
+            "format_compliance": "={{ $json.score?.criteria?.format_compliance ?? null }}",
+            "raw_output": "={{ $json.output }}",
+            "input_text": "={{ $json.input_text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "timestamp_iso",
+              "displayName": "timestamp_iso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "prompt_id",
+              "displayName": "prompt_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error_code",
+              "displayName": "error_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "total_score",
+              "displayName": "total_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "relevance",
+              "displayName": "relevance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "accuracy",
+              "displayName": "accuracy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "conciseness",
+              "displayName": "conciseness",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "format_compliance",
+              "displayName": "format_compliance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "raw_output",
+              "displayName": "raw_output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "input_text",
+              "displayName": "input_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0cc56f4a-2fca-40e1-9380-f628ec337d40",
+      "name": "Log Run To Data Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2704,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Evaluation core\nOne request carries both prompts (`prompt_a`, `prompt_b`). **Build Prompt Pairs** splits them into one item per prompt, the connector runs for each in turn, and **Score Output** scores each answer against the rubric.\n\n**Aggregate Results** combines the scored items into `{ winner, totals, results[] }`, which is what the webhook returns.\n\nMock mode (default) never leaves n8n. To hit Gemini, send `use_real_ai: true` and attach the **Gemini API Key** templated-custom-auth credential that sends the `x-goog-api-key` header.\n\n## Click to run the mock dataset\nClick **Execute workflow** (or test the **Run Mock Dataset** trigger) to replay the five fixed events from `data/samples.json`. They use the single-event contract (`input_text` + `prompt_id`) and skip the webhook responder.\n\nThe webhook (`POST /webhook/prompt-eval`) replies once per request, after both prompts are scored.",
+        "height": 620,
+        "width": 1120,
+        "color": 4
+      },
+      "id": "e8d9557f-27ac-4308-9a7c-c4e73bc4c1b9",
+      "name": "Sticky Note bf400f1d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        272,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "DDgy3DWUgBLzQvNn"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.event_id }}-{{ $now.toMillis() }}",
+            "timestamp_iso": "={{ $now.toISO() }}",
+            "event_id": "={{ $json.event_id }}",
+            "kind": "={{ $json.kind }}",
+            "prompt_id": "={{ $json.prompt_id }}",
+            "model": "mock",
+            "status": "={{ $json.status }}",
+            "error_code": "={{ $json.error_code }}",
+            "attempts": 0,
+            "latency_ms": 0,
+            "total_score": null,
+            "relevance": null,
+            "accuracy": null,
+            "conciseness": null,
+            "format_compliance": null,
+            "raw_output": null,
+            "input_text": "={{ $json.input_text }}"
+          },
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "timestamp_iso",
+              "displayName": "timestamp_iso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "prompt_id",
+              "displayName": "prompt_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "error_code",
+              "displayName": "error_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "total_score",
+              "displayName": "total_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "relevance",
+              "displayName": "relevance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "accuracy",
+              "displayName": "accuracy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "conciseness",
+              "displayName": "conciseness",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "format_compliance",
+              "displayName": "format_compliance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "raw_output",
+              "displayName": "raw_output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "input_text",
+              "displayName": "input_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "797a4453-35e9-4c26-ba36-c9d167c0a0ef",
+      "name": "Log Rejection To Data Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2704,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        256
+      ],
+      "id": "203ba2bf-7e0b-4cc2-8f29-2daeb069775e",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.rendered_prompt }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1856,
+        -96
+      ],
+      "id": "b7d8846e-ebbc-4ad8-9fb3-7dc7eb44b145",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        144
+      ],
+      "id": "0478fd98-762b-47b3-b178-05be5e98bb2f",
+      "name": "Think"
+    },
+    {
+      "parameters": {},
+      "id": "11cb5deb-e834-402e-878e-004d921fa3d1",
+      "name": "Run Mock Dataset",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        224,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fixed synthetic dataset - mirrors data/samples.json in the repo.\n// Click \"Execute workflow\" (or \"Test workflow\") to run all five events through\n// the same validation, evaluation and logging core the webhook uses.\nconst events = [\n  { id: 'evt-valid', kind: 'valid', input_text: 'Explain how a bounded retry works in an HTTP client.', prompt_id: 'prompt-a' },\n  { id: 'evt-valid-b', kind: 'valid', input_text: 'Explain how a bounded retry works in an HTTP client.', prompt_id: 'prompt-b' },\n  { id: 'evt-invalid', kind: 'invalid', input_text: null, prompt_id: 'prompt-a' },\n  { id: 'evt-failure', kind: 'failure', input_text: 'trigger simulated connector failure', prompt_id: 'prompt-a' },\n  { id: 'evt-repeat', kind: 'repeat', input_text: 'Explain how a bounded retry works in an HTTP client.', prompt_id: 'prompt-a' },\n];\nreturn events.map((event) => ({ json: { ...event, use_real_ai: false, _source: 'dataset' } }));"
+      },
+      "id": "3c716f39-d23d-46c3-aeb4-194c8f36b481",
+      "name": "Load Mock Dataset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json._source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b4e27fa4-ad50-44fe-9a62-d0cc53001879",
+      "name": "Is Webhook Response?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2928,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json._source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "63047c99-cbb7-4bc5-949e-3a8c05709723"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6dbd8e20-7250-4515-8595-96436e91f4e5",
+      "name": "Is Webhook Rejection?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2704,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The page posts both prompts in one request. Split them into one item per\n// prompt so the connector and scorer run once for each, in order.\nconst out = [];\nfor (const entry of $input.all()) {\n  const item = entry.json;\n  if (item.has_dual) {\n    if (item.prompt_a) out.push({ json: { ...item, prompt_id: 'prompt-a', input_text: item.prompt_a } });\n    if (item.prompt_b) out.push({ json: { ...item, prompt_id: 'prompt-b', input_text: item.prompt_b } });\n    if (!item.prompt_a && !item.prompt_b) out.push({ json: { ...item, prompt_id: 'prompt-a', input_text: '' } });\n  } else {\n    // single-event contract: dataset runs and other callers\n    out.push({ json: { ...item, prompt_id: item.prompt_id || 'prompt-a', input_text: item.input_text || '' } });\n  }\n}\nreturn out;"
+      },
+      "id": "08b5bedb-a490-4701-90a2-fdf195cd2397",
+      "name": "Build Prompt Pairs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs once per request with every scored item, and builds the combined reply.\nconst items = $input.all().map((entry) => entry.json);\nconst results = items.map((item) => ({\n  prompt_id: item.prompt_id || null,\n  status: item.status || 'failed',\n  model: item.model || 'mock',\n  score: item.score || null,\n  raw: item.output || null,\n  attempts: item.attempts || 0,\n  latency_ms: item.latency_ms || 0,\n  error_code: item.error_code || null,\n}));\n\nconst scoreOf = (pid) => {\n  const hit = results.find((r) => r.prompt_id === pid);\n  return hit && hit.score ? hit.score : null;\n};\nconst a = scoreOf('prompt-a');\nconst b = scoreOf('prompt-b');\nconst totalOf = (s) => (s ? s.total : null);\n\n// Decide A vs B on full precision first, then criterion by criterion, then by\n// which answer actually says more inside its length band. Never declare a tie\n// just because two weighted totals rounded to the same 2 decimals.\nlet winner = 'no_result';\nlet decided_by = 'none';\nlet margin = null;\nconst words = (s) => ((s || '').match(/\\S+/g) || []).length;\n\nif (a && b) {\n  const ra = typeof a.total_raw === 'number' ? a.total_raw : a.total;\n  const rb = typeof b.total_raw === 'number' ? b.total_raw : b.total;\n  margin = Math.round(Math.abs(ra - rb) * 100) / 100;\n  if (ra !== rb) {\n    winner = rb > ra ? 'prompt-b' : 'prompt-a';\n    decided_by = 'score';\n  } else {\n    const order = ['accuracy', 'relevance', 'conciseness', 'format_compliance'];\n    for (const key of order) {\n      const va = a.criteria ? a.criteria[key] : null;\n      const vb = b.criteria ? b.criteria[key] : null;\n      if (va !== vb) {\n        winner = vb > va ? 'prompt-b' : 'prompt-a';\n        decided_by = 'criteria:' + key;\n        break;\n      }\n    }\n    if (winner === 'no_result') {\n      const wa = words(results.find((r) => r.prompt_id === 'prompt-a').raw);\n      const wb = words(results.find((r) => r.prompt_id === 'prompt-b').raw);\n      if (wa !== wb) {\n        winner = wb > wa ? 'prompt-b' : 'prompt-a';\n        decided_by = 'completeness';\n      } else {\n        winner = 'tie';\n        decided_by = 'identical';\n      }\n    }\n  }\n} else if (a) {\n  winner = 'prompt-a';\n} else if (b) {\n  winner = 'prompt-b';\n}\n\nconst allOk = results.length > 0 && results.every((r) => r.status === 'ok');\nreturn [{\n  json: {\n    event_id: items[0] ? items[0].event_id : null,\n    status: allOk ? 'ok' : 'partial',\n    winner,\n    decided_by,\n    margin,\n    totals: { 'prompt-a': totalOf(a), 'prompt-b': totalOf(b) },\n    results,\n    _source: items[0] ? items[0]._source : null,\n  },\n}];\n"
+      },
+      "id": "8d04214e-b54a-424c-8e31-31d89bd2b8ce",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        -64
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Evaluation Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Valid?": {
+      "main": [
+        [
+          {
+            "node": "Select Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Rejection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Prompt": {
+      "main": [
+        [
+          {
+            "node": "Use Real AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Real AI?": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mock LLM Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize AI Response": {
+      "main": [
+        [
+          {
+            "node": "Score Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Output": {
+      "main": [
+        [
+          {
+            "node": "Log Run To Data Table",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock LLM Call": {
+      "main": [
+        [
+          {
+            "node": "Score Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rejection": {
+      "main": [
+        [
+          {
+            "node": "Log Rejection To Data Table",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Webhook Rejection?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Normalize AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Mock Dataset": {
+      "main": [
+        [
+          {
+            "node": "Load Mock Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Mock Dataset": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook Response?": {
+      "main": [
+        [
+          {
+            "node": "Respond With Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook Rejection?": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt Pairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt Pairs": {
+      "main": [
+        [
+          {
+            "node": "Input Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Results": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook Response?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "3ce81a1e-0f7e-469a-93b8-93c47e14e9e1",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f7a81b8b588304c110425a24c02e52cc6d44c8dafb8c454eadd4bdf094c4686b"
+  },
+  "nodeGroups": [
+    {
+      "id": "6ac701a4-d1f1-4160-b2ed-3251aebe8345",
+      "name": "Evaluation Core",
+      "nodeIds": [
+        "c8b5525b-f3d4-4203-90e5-0078cb2eb7d9",
+        "04276356-a17d-4c37-ac3a-badf41e5a68e",
+        "4fd9b62d-2793-48aa-b11a-2062d2d817ce",
+        "c0e3a2b2-0765-4d25-8ae4-e42ce5bbd5c0",
+        "19c173e1-e21b-4329-b934-2d296fb23980",
+        "b7d8846e-ebbc-4ad8-9fb3-7dc7eb44b145",
+        "203ba2bf-7e0b-4cc2-8f29-2daeb069775e",
+        "0478fd98-762b-47b3-b178-05be5e98bb2f"
+      ],
+      "description": "Renders the chosen prompt, calls the mock or Gemini connector, then scores the output."
+    }
+  ],
+  "id": "xx8ywABfI3Iph5Qe",
+  "tags": []
+}

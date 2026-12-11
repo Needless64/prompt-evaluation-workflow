@@ -7,6 +7,8 @@ htmlcov/
 logs/*.jsonl
 results/*.csv
 export/*.zip
+.mcp.json
+.n8n-refs/
 .DS_Store
 .idea/
 .vscode/
